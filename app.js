@@ -1,0 +1,413 @@
+(function(){
+"use strict";
+/* ---------- setup ---------- */
+var CFG=window.KEEPLINE_CONFIG||{};
+var ready=!!(CFG.SUPABASE_URL&&CFG.SUPABASE_ANON_KEY&&CFG.SUPABASE_URL.indexOf("YOUR-")<0&&window.supabase);
+var sb=ready?window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_ANON_KEY):null;
+var EMAIL={ceo:"ceo@keepline.test",keeper:"keeper@keepline.test"};
+var STAGES=["Talking","Meeting set","Met","Converted"];
+var STAGE_CLS={"Talking":"s-talk","Meeting set":"s-meet","Met":"s-met","Converted":"s-work","Lost":"s-drop"};
+var ACTIONS=["Meeting","Call","Message","Get update","Follow up"];
+var AVC=["#F26A1B","#2F7BF5","#7A4DE0","#1E9E5A","#D6477A","#0F9BB0","#B7791F"];
+var S={role:null,view:"pulse",filter:"All",editTargets:false,booting:true,error:"",loginRole:"ceo",loginErr:"",busy:false,
+  cfg:{ceo_name:"CEO",keeper_name:"Keeper",leads:[],reach:[]},items:[],flags:[],checkin:null,
+  today:{leads:[],reach:[]},saved:null,away:{on:false,back:"",note:""},submittedAt:null,_ed:null};
+try{var lr=localStorage.getItem("kl_role");if(lr==="ceo"||lr==="keeper")S.loginRole=lr}catch(e){}
+var KEEPER=function(){return S.cfg.keeper_name||"Keeper"},CEO=function(){return S.cfg.ceo_name||"CEO"};
+/* ---------- helpers ---------- */
+function h(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function pad(n){return n<10?"0"+n:""+n}
+function todayISO(){var d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
+function diff(s){return Math.round((Date.parse(s)-Date.parse(todayISO()))/864e5)}
+var DOW=["SUN","MON","TUE","WED","THU","FRI","SAT"],MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+var DOWL=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],MONL=["January","February","March","April","May","June","July","August","September","October","November","December"];
+function dp(s){var d=new Date(Date.parse(s));return {dow:DOW[d.getUTCDay()],day:d.getUTCDate(),mon:MON[d.getUTCMonth()]}}
+function fmt(s){var p=dp(s);return p.dow.charAt(0)+p.dow.slice(1).toLowerCase()+" "+p.day+" "+p.mon}
+function when(s){if(!s)return "No date";var n=diff(s);if(n<0)return Math.abs(n)+(Math.abs(n)===1?" day":" days")+" overdue";if(n===0)return "Today";if(n===1)return "Tomorrow";return fmt(s)}
+function longToday(){var d=new Date();return DOWL[d.getDay()].slice(0,3)+", "+d.getDate()+" "+MONL[d.getMonth()]+" "+d.getFullYear()}
+function clock(iso){var d=new Date(iso),hh=d.getHours(),m=d.getMinutes(),ap=hh>=12?"pm":"am";hh=hh%12||12;return hh+":"+pad(m)+" "+ap}
+function ini(n){return n.split(/\s+/).map(function(w){return w[0]}).slice(0,2).join("").toUpperCase()}
+function avc(n){var t=0;for(var i=0;i<n.length;i++)t+=n.charCodeAt(i);return AVC[t%AVC.length]}
+function av(n,cls){return '<span class="av '+(cls||"")+'" style="background:'+avc(n)+'">'+h(ini(n))+'</span>'}
+function clone(o){return JSON.parse(JSON.stringify(o))}
+var IC={
+ pulse:'<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
+ star:'<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9 6.8 19.7l1-5.9L3.5 9.7l5.9-.8z"/>',
+ check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+ flag:'<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+ cal:'<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/>',
+ arrow:'<path d="M7 17 17 7M9 7h8v8"/>',
+ bolt:'<path d="M13 3 5 13h6l-1 8 8-10h-6z"/>',
+ target:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>',
+ funnel:'<path d="M4 5h16l-6 8v5l-4 2v-7z"/>',
+ eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+ moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+ out:'<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 8l4 4-4 4M19 12H9"/>'
+};
+function ic(n,s,w){s=s||18;return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(w||1.8)+'" stroke-linecap="round" stroke-linejoin="round">'+IC[n]+'</svg>'}
+function item(id){return S.items.filter(function(l){return l.id===id})[0]}
+function sum(a,f){return a.reduce(function(x,c){return x+c[f]},0)}
+function active(l){return l.stage==="Talking"||l.stage==="Meeting set"||l.stage==="Met"}
+function open_(l){return l.stage!=="Lost"}
+function openFlag(kind,ref){return S.flags.filter(function(f){return f.open&&f.kind===kind&&String(f.ref)===String(ref)})[0]}
+function openFlags(){return S.flags.filter(function(f){return f.open})}
+function overdue(){return S.items.filter(function(l){return open_(l)&&l.next&&diff(l.next)<0}).sort(function(a,b){return Date.parse(a.next)-Date.parse(b.next)})}
+function upcoming(){return S.items.filter(function(l){return open_(l)&&l.next}).sort(function(a,b){return Date.parse(a.next)-Date.parse(b.next)})}
+function meetingsSoon(){return S.items.filter(function(l){return open_(l)&&l.action==="Meeting"&&l.next&&diff(l.next)>=0&&diff(l.next)<=1})}
+function stagePill(s){return '<span class="chip '+STAGE_CLS[s]+'">'+h(s)+'</span>'}
+function isDirty(){return JSON.stringify(S.today)!==JSON.stringify(S.saved||blank())}
+function blank(){
+  return {leads:S.cfg.leads.map(function(c){return {id:c.id,name:c.name,n:0}}),
+          reach:S.cfg.reach.map(function(c){return {id:c.id,name:c.name,sub:c.sub||"",target:c.target,n:0}})};
+}
+function status(){
+  var items=[];
+  overdue().forEach(function(l){var n=Math.abs(diff(l.next));items.push({txt:l.name+": update overdue by "+n+(n===1?" day":" days"),cls:"c-bad"})});
+  var of=openFlags();
+  if(of.length)items.push({txt:of.length+(of.length===1?" flag":" flags")+" open, waiting on "+KEEPER(),cls:"c-gray"});
+  var n=items.length;
+  return {items:items,head:n===0?"Everything is on track":(n===1?"1 thing to look at":n+" things to look at"),n:n};
+}
+function gauge(pct){
+  var N=27,cx=140,cy=136,r=104,on=Math.round(N*Math.min(pct,1)),out="";
+  for(var i=0;i<N;i++){
+    var th=180-(180*i/(N-1)),rad=th*Math.PI/180,x=cx+r*Math.cos(rad),y=cy-r*Math.sin(rad);
+    var sc=.62+.38*Math.sin(rad),w=13*sc+2,hh=26*sc+3,col;
+    if(i<on)col="#F26A1B";else if(i<on+3&&pct<1)col="#FFD6BC";else col="#E9E8E5";
+    out+='<rect x="'+(-w/2)+'" y="'+(-hh/2)+'" width="'+w+'" height="'+hh+'" rx="'+(w/2)+'" fill="'+col+'" transform="translate('+x.toFixed(1)+' '+y.toFixed(1)+') rotate('+(90-th).toFixed(1)+')"/>';
+  }
+  return '<svg viewBox="0 0 280 150" width="100%" role="img" aria-label="Reach-out progress">'+out+'</svg>';
+}
+function flagBtn(kind,id,f){
+  return '<button class="circ flag '+(f?"on":"")+'" data-act="flag" data-k="'+kind+'" data-id="'+h(id)+'" aria-label="'+(f?"Flag open":"Raise a red flag")+'" title="'+(f?"Flag open":"Raise a red flag")+'">'+ic("flag",16)+'</button>';
+}
+/* ---------- data layer ---------- */
+function mapItem(r){return {id:r.id,name:r.name,company:r.company||"",from:r.found_on||"",stage:r.stage,action:r.action||"",next:r.next_date||"",time:r.next_time||"",note:r.note||""}}
+function mapFlag(r){return {id:r.id,kind:r.kind,ref:r.ref,title:r.title,note:r.note||"",open:!!r.open}}
+async function loadAll(keepDraft){
+  var d=todayISO();
+  var wasDirty=S.saved!==undefined&&S.role==="keeper"&&isDirty();
+  var res=await Promise.all([
+    sb.from("config").select("*").eq("id",1).single(),
+    sb.from("items").select("*").order("id"),
+    sb.from("flags").select("*").order("id"),
+    sb.from("checkins").select("*").eq("day",d).maybeSingle()
+  ]);
+  for(var i=0;i<res.length;i++){if(res[i].error)throw res[i].error}
+  S.cfg=res[0].data;S.items=res[1].data.map(mapItem);S.flags=res[2].data.map(mapFlag);S.checkin=res[3].data;
+  var c=S.checkin;
+  S.away=c&&c.status==="away"?{on:true,back:c.back_on||"",note:c.away_note||""}:{on:false,back:"",note:""};
+  S.saved=c&&c.payload?c.payload:null;
+  S.submittedAt=c&&c.submitted_at?c.submitted_at:null;
+  if(!(keepDraft&&wasDirty))S.today=clone(S.saved||blank());
+}
+async function guard(fn){
+  try{await fn()}catch(e){console.error(e);toast("Could not save: "+(e&&e.message?e.message:"unknown error"));try{await loadAll(true)}catch(x){}render()}
+}
+/* ---------- login / boot ---------- */
+function roleOf(email){email=(email||"").toLowerCase();return email===EMAIL.ceo?"ceo":(email===EMAIL.keeper?"keeper":null)}
+async function enter(session){
+  S.role=roleOf(session.user.email);
+  if(!S.role){await sb.auth.signOut();S.loginErr="This account has no access.";S.booting=false;render();return}
+  S.view=S.role==="ceo"?"pulse":"today";S.filter="All";
+  try{await loadAll(false)}catch(e){S.error="Could not load data: "+(e.message||e)+". Did you run the SQL files in Supabase?"}
+  S.booting=false;render();
+}
+async function doLogin(){
+  var pw=document.getElementById("pw").value;
+  if(!pw){S.loginErr="Enter the password.";render();return}
+  S.busy=true;S.loginErr="";render();
+  var r=await sb.auth.signInWithPassword({email:EMAIL[S.loginRole],password:pw});
+  S.busy=false;
+  if(r.error||!r.data.session){S.loginErr="Wrong password for "+(S.loginRole==="ceo"?"the CEO":"the Keeper")+".";render();return}
+  try{localStorage.setItem("kl_role",S.loginRole)}catch(e){}
+  await enter(r.data.session);
+}
+async function boot(){
+  if(!ready){S.booting=false;render();return}
+  var r=await sb.auth.getSession();
+  if(r.data&&r.data.session){await enter(r.data.session)}else{S.booting=false;render()}
+  setInterval(refresh,30000);
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)refresh()});
+}
+async function refresh(){
+  if(!S.role||document.hidden||layer.innerHTML)return;
+  var a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;
+  try{await loadAll(true);render()}catch(e){}
+}
+/* ---------- views: shared ---------- */
+function header(){
+  var ceo=S.role==="ceo";
+  var tabs=ceo?[["pulse","Pulse","pulse"],["items","Important","star"]]:[["today","Check-in","check"],["items","Important","star"]];
+  var nav=tabs.map(function(t){return '<button data-act="nav" data-v="'+t[0]+'" class="'+(S.view===t[0]?"on":"")+'">'+ic(t[2],17)+t[1]+'</button>'}).join("");
+  var nm=ceo?CEO():KEEPER();
+  return '<div class="top"><div class="logo"><i>'+ic("bolt",19,2)+'</i>Keepline</div>'
+   +'<nav class="nav" aria-label="Sections">'+nav+'</nav>'
+   +'<div class="right"><div class="user"><span class="av" style="background:'+(ceo?"#F26A1B":"#2F7BF5")+'">'+h(ini(nm))+'</span><div><b>'+h(nm)+'</b><small>'+(ceo?"Read-only":"Can edit")+'</small></div></div>'
+   +'<button class="circ signout" data-act="signout" aria-label="Sign out" title="Sign out">'+ic("out",17)+'</button></div></div>';
+}
+function titlebar(t,extra){
+  return '<div class="titlebar"><h1>'+t+'</h1><div class="tools">'+(extra||"")+'<span class="pill"><span class="dot">'+ic("cal",17)+'</span>'+h(longToday())+'</span></div></div>';
+}
+/* ---------- CEO ---------- */
+function ceoPulse(){
+  var sv=S.saved||blank(),away=S.away.on,st=status(),has=!!S.saved;
+  var issues=st.items.length?st.items.map(function(i){return '<span class="chip '+i.cls+'">'+h(i.txt)+'</span>'}).join(""):'<span class="chip c-good">Nothing needs you</span>';
+  var fresh;
+  if(away)fresh='<div class="fresh"><b class="g"></b>'+h(KEEPER())+' is away until '+h(S.away.back?fmt(S.away.back):"further notice")+(S.away.note?' ('+h(S.away.note)+')':"")+'. No check-in expected.</div>';
+  else if(has&&S.submittedAt)fresh='<div class="fresh"><b></b>Updated by '+h(KEEPER())+' today at '+h(clock(S.submittedAt))+'</div>';
+  else fresh='<div class="fresh"><b class="g"></b>No check-in yet today</div>';
+  var imp=S.items.filter(active).length,ms=meetingsSoon();
+  var msub=ms.length?ms.map(function(l){return h(l.name)+", "+(l.time?h(l.time)+" ":"")+(diff(l.next)===0?"today":"tomorrow")}).join("<br>"):"Nothing today or tomorrow";
+  var hero='<section class="card c12"><div class="hero"><div><div class="lbl"><i>'+ic("eye",18)+'</i>Today at a glance</div>'
+   +'<h2>'+h(st.head)+'</h2><div class="issues">'+issues+'</div>'+fresh+'</div>'
+   +'<div class="stats2"><div class="stat"><span>Important conversations</span><div><div class="big">'+imp+'</div><div class="sub">Could turn into a client</div></div></div>'
+   +'<div class="stat"><span>Meetings by tomorrow</span><div><div class="big">'+ms.length+'</div><div class="sub">'+msub+'</div></div></div></div></div></section>';
+  var lt=sum(sv.leads,"n"),rt=sum(sv.reach,"n"),tt=sum(sv.reach,"target"),pct=tt?rt/tt:0;
+  var cls=pct>=.8?"c-good":"c-warn",txt=pct>=1?"Target hit":(pct>=.8?"On pace":"Behind");
+  var chip=away?'<span class="chip c-gray">Away</span>':(has?'<span class="chip '+cls+'">'+txt+'</span>':'<span class="chip c-gray">Waiting</span>');
+  var body;
+  if(away){
+    body='<div class="awaybox"><span class="circ">'+ic("moon",18)+'</span><div><b>'+h(KEEPER())+' is away until '+h(S.away.back?fmt(S.away.back):"further notice")+'</b><span>No outreach is expected until they are back.</span></div></div>';
+  }else if(!has){
+    body='<div class="awaybox"><span class="circ">'+ic("check",18)+'</span><div><b>No check-in yet today</b><span>'+h(KEEPER())+' has not submitted today\'s numbers.</span></div></div>';
+  }else{
+    var lrows=sv.leads.map(function(c){return '<div class="lrow"><b>'+h(c.name)+'</b><em>'+c.n+'</em></div>'}).join("");
+    var rrows=sv.reach.map(function(c){
+      var p=Math.min(100,Math.round(c.n/c.target*100));
+      return '<div class="ch"><b>'+h(c.name)+'</b><div class="bar"><i class="'+(c.n>=c.target?"full":"")+'" style="width:'+p+'%"></i></div><em>'+c.n+'/'+c.target+'</em></div>';
+    }).join("");
+    body='<div class="outgrid"><div class="blk"><div class="bh"><b>New leads found</b>'+flagBtn("section","leads",openFlag("section","leads"))+'</div>'
+     +'<div class="bignum">'+lt+'</div><div class="cap">potential clients today</div>'+lrows+'</div>'
+     +'<div class="blk"><div class="bh"><b>Reached out to decision-makers</b><span class="r">'+chip+flagBtn("section","reach",openFlag("section","reach"))+'</span></div>'
+     +'<div class="reachbody"><div class="gauge">'+gauge(pct)+'<div class="mid"><div class="big">'+rt+'<small>/'+tt+'</small></div><span>reached out</span></div></div><div class="chs" style="margin-top:0">'+rrows+'</div></div></div></div>';
+  }
+  var out='<section class="card c12"><div class="cardhead"><div class="lbl"><i>'+ic("target",18)+'</i>Outreach today</div>'+((away||!has)?chip:"")+'</div>'+body+'</section>';
+  var up=upcoming(),rows=up.slice(0,5).map(function(l){
+    var n=diff(l.next),p=dp(l.next),cl=n<0?"late":(n===0?"today":""),f=openFlag("item",l.id);
+    return '<div class="row"><div class="date '+cl+'"><small>'+p.dow+'</small><b>'+p.day+'</b></div>'
+     +'<div class="who"><b>'+h(l.name)+'</b><span>'+h(l.company)+' · from '+h(l.from)+'</span><span class="note"><span class="act '+(n<0?"late":"")+'">'+h(l.action)+(l.time?" at "+h(l.time):"")+(n<0?", "+h(when(l.next)):"")+'.</span> '+h(l.note)+'</span></div>'
+     +stagePill(l.stage)+flagBtn("item",l.id,f)+'</div>';
+  }).join("");
+  var coming='<section class="card c7"><div class="cardhead"><div class="lbl"><i>'+ic("cal",18)+'</i>Coming up</div><button class="circ" data-act="nav" data-v="items" aria-label="See all">'+ic("arrow",17)+'</button></div>'+(rows||'<div class="empty">Nothing planned yet.</div>')
+   +(up.length>5?'<div class="more"><button class="btn ghost small" data-act="nav" data-v="items">See all '+up.length+'</button></div>':"")+'</section>';
+  var cnt={};STAGES.concat(["Lost"]).forEach(function(s){cnt[s]=S.items.filter(function(l){return l.stage===s}).length});
+  var cols={"Talking":"#2F7BF5","Meeting set":"#F26A1B","Met":"#7A4DE0","Converted":"#1E9E5A"};
+  var pipe='<section class="card c5"><div class="cardhead"><div class="lbl"><i>'+ic("funnel",18)+'</i>Pipeline</div><span class="muted" style="font-size:13px">'+cnt["Lost"]+' did not convert</span></div><div class="pipe">'
+   +STAGES.map(function(s){return '<div><div class="big">'+cnt[s]+'</div><span>'+s+'</span></div>'}).join("")+'</div>'
+   +'<div class="pbar">'+STAGES.map(function(s){return '<i style="flex:'+Math.max(cnt[s],.0001)+';background:'+cols[s]+';opacity:'+(cnt[s]?1:.15)+'"></i>'}).join("")+'</div></section>';
+  return titlebar("Pulse",'<span class="pill plain">'+ic("eye",16)+'&nbsp;Read-only. You can raise flags.</span>')
+   +'<div class="grid">'+hero+out+coming+pipe+'</div>';
+}
+/* ---------- Important (both) ---------- */
+function itemsView(){
+  var ceo=S.role==="ceo",f=S.filter,opts=["All","Active","Meetings","Converted","Lost"];
+  var list=S.items.slice().sort(function(a,b){
+    var ra=open_(a)?0:1,rb=open_(b)?0:1;if(ra!==rb)return ra-rb;
+    var da=a.next?Date.parse(a.next):9e15,db=b.next?Date.parse(b.next):9e15;return da-db});
+  list=list.filter(function(l){
+    if(f==="Active")return active(l);if(f==="Meetings")return open_(l)&&l.action==="Meeting";
+    if(f==="Converted")return l.stage==="Converted";if(f==="Lost")return l.stage==="Lost";return true});
+  var rows=list.map(function(l){
+    var fl=openFlag("item",l.id),n=l.next?diff(l.next):0,late=l.next&&n<0&&open_(l);
+    var nextc=open_(l)&&l.next?'<b class="act '+(late?"late":"")+'" style="display:block">'+h(l.action||"Next step")+'</b><span class="muted" style="font-size:13px">'+h(when(l.next))+(l.time?" · "+h(l.time):"")+'</span>':'<span class="muted">'+(open_(l)?"No date set":"Closed")+'</span>';
+    var act=ceo?'<div class="rowact">'+flagBtn("item",l.id,fl)+'</div>':'<div class="rowact"><button class="btn ghost small" data-act="item-edit" data-id="'+l.id+'">'+ic("edit",15)+'Update</button></div>';
+    return '<div class="tr"><div class="cell-who">'+av(l.name)+'<div style="min-width:0"><b>'+h(l.name)+(fl?'<span class="flagmark" title="Flag open">'+ic("flag",14)+'</span>':"")+'</b><span>'+h(l.company)+' · '+h(l.from)+'</span></div></div>'
+     +'<div>'+stagePill(l.stage)+'</div><div>'+nextc+'</div><div style="color:#55555a;font-size:14px">'+h(l.note)+'</div>'+act+'</div>';
+  }).join("");
+  var filt='<div class="filters">'+opts.map(function(o){return '<button data-act="filter" data-f="'+o+'" class="'+(f===o?"on":"")+'">'+o+'</button>'}).join("")+'</div>';
+  var add=ceo?"":'<button class="btn accent" data-act="item-add">'+ic("plus",17,2.2)+'Add important item</button>';
+  var empty=ceo?'Nothing here yet. '+h(KEEPER())+' adds the people and meetings that matter.':'Nothing here yet. Tap "Add important item" for a meeting, a DM to send or an update to ask for.';
+  return titlebar("Important",add)
+   +'<section class="card imp '+(ceo?"ro":"")+'"><div class="cardhead"><div class="lbl"><i>'+ic("star",18)+'</i>'+(ceo?"Conversations that matter":"Meetings, DMs and updates to track")+'</div></div>'+filt
+   +'<div class="tbl"><div class="th"><span>Person</span><span>Stage</span><span>Next step</span><span>Comment</span><span></span></div>'+(rows||'<div class="empty">'+(S.items.length?"Nothing in this filter.":empty)+'</div>')+'</div></section>';
+}
+/* ---------- Keeper check-in ---------- */
+function stepper(g,id,f,v){
+  return '<div class="step"><button data-act="step" data-g="'+g+'" data-id="'+h(id)+'" data-f="'+f+'" data-d="-1" aria-label="Decrease">&minus;</button>'
+   +'<input class="num" inputmode="numeric" data-g="'+g+'" data-id="'+h(id)+'" data-f="'+f+'" value="'+v+'" aria-label="Count"><button class="plus" data-act="step" data-g="'+g+'" data-id="'+h(id)+'" data-f="'+f+'" data-d="1" aria-label="Increase">+</button></div>';
+}
+function keeperToday(){
+  var away=S.away.on,dirty=isDirty(),of=openFlags(),od=overdue(),sv=S.saved||blank(),has=!!S.saved;
+  var banners=of.map(function(f){
+    return '<div class="banner"><span class="ic">'+ic("flag",18)+'</span><p><b>'+h(CEO())+' flagged '+h(f.title)+'.</b> <span>'+h(f.note||"No note added.")+'</span></p>'
+     +'<button class="btn small" data-act="resolve" data-id="'+f.id+'">'+ic("check",15,2.2)+'Mark as handled</button></div>';
+  }).join("");
+  if(away)banners='<div class="banner" style="background:var(--tile)"><span class="ic" style="background:#8b8b90">'+ic("moon",18)+'</span><p><b>You are marked away'+(S.away.back?' until '+h(fmt(S.away.back)):"")+'.</b> <span>'+h(CEO())+' can see this, and no check-in is expected.</span></p><button class="btn small" data-act="back">I am back</button></div>'+banners;
+  var lrows=S.today.leads.map(function(c){
+    return '<div class="tr gl"><div class="chn"><b>'+h(c.name)+'</b></div><div data-l="Found today">'+stepper("leads",c.id,"n",c.n)+'</div></div>';
+  }).join("");
+  var rrows=S.today.reach.map(function(c){
+    var done=c.n>=c.target;
+    return '<div class="tr gr"><div class="chn"><b>'+h(c.name)+'</b><span>'+h(c.sub||"")+'</span></div>'
+     +'<div data-l="Target" class="tgt">'+(S.editTargets?stepper("reach",c.id,"target",c.target):'<b style="font-weight:600;color:var(--ink)">'+c.target+'</b> a day')+'</div>'
+     +'<div data-l="Reached out">'+stepper("reach",c.id,"n",c.n)+'</div><div style="text-align:right"><span class="chip nodot '+(done?"c-good":"c-gray")+'">'+c.n+'/'+c.target+'</span></div></div>';
+  }).join("");
+  var state=(!dirty&&has&&S.submittedAt)?'<span class="chip c-good">Submitted today at '+h(clock(S.submittedAt))+'</span>':'<span class="chip c-warn">Not submitted yet</span>';
+  var chk='<section class="card chk c8" '+(away?'inert style="opacity:.45"':"")+'><div class="cardhead"><div class="lbl"><i>'+ic("check",18)+'</i>Daily check-in</div><span style="display:flex;gap:8px;align-items:center"><span class="muted" style="font-size:13px">Required every day</span>'+state+'</span></div>'
+   +'<div class="sec"><div class="sech"><b>New leads found</b><span>Potential clients. No target, just count them.</span></div><div class="th gl"><span>Platform</span><span>Found today</span></div>'+lrows+'</div>'
+   +'<div class="sec"><div class="sech"><b>Reached out</b><span>To decision-makers. Targets are yours to set.</span></div><div class="th gr"><span>Channel</span><span>Target</span><span>Reached out</span><span></span></div>'+rrows+'</div>'
+   +'<div class="foot"><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost small" data-act="targets">'+ic("target",15)+(S.editTargets?"Done editing targets":"Edit targets")+'</button><button class="btn ghost small" data-act="away">'+ic("moon",15)+'I am away</button></span>'
+   +'<button class="btn accent" data-act="save">'+ic("check",17,2.2)+'Submit today\'s check-in</button></div></section>';
+  var todo=od.length?od.map(function(l){return '<div class="it"><div class="who"><b>'+h(l.name)+'</b><span style="color:var(--bad)">'+h(l.action)+', '+h(when(l.next))+'</span></div><button class="btn ghost small" data-act="item-edit" data-id="'+l.id+'">Update</button></div>'}).join(""):'<div class="empty">Nothing is overdue.</div>';
+  var rt=sum(sv.reach,"n"),tt=sum(sv.reach,"target");
+  var side='<div class="stack c4"><section class="card"><div class="cardhead"><div class="lbl"><i>'+ic("eye",18)+'</i>What '+h(CEO())+' sees</div>'+(dirty&&!away?'<span class="chip c-warn nodot">Older numbers</span>':"")+'</div>'
+   +'<div class="gauge">'+gauge(tt?rt/tt:0)+'<div class="mid"><div class="big">'+rt+'<small>/'+tt+'</small></div><span>reached out</span></div></div>'
+   +'<div class="sumline"><span><b>'+sum(sv.leads,"n")+'</b> new leads found</span></div></section>'
+   +'<section class="card"><div class="cardhead"><div class="lbl"><i>'+ic("star",18)+'</i>Needs your update</div></div><div class="todo">'+todo+'</div></section></div>';
+  return titlebar("Check-in",'<span class="pill plain">'+ic("edit",16)+'&nbsp;You update. '+h(CEO())+' watches.</span>')+banners+'<div class="grid">'+chk+side+'</div>';
+}
+/* ---------- login / setup screens ---------- */
+function loginView(){
+  var ceo=S.loginRole==="ceo";
+  return '<div class="login"><div class="card login-card"><div class="logo"><i>'+ic("bolt",19,2)+'</i>Keepline</div>'
+   +'<h1>Sign in</h1><p class="sub">Who is looking?</p>'
+   +'<div class="roles" role="group" aria-label="Role"><button data-act="role" data-r="ceo" class="'+(ceo?"on":"")+'">CEO</button><button data-act="role" data-r="keeper" class="'+(!ceo?"on":"")+'">Keeper</button></div>'
+   +'<div class="fld"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" placeholder="Password"></div>'
+   +'<div class="err" role="alert">'+h(S.loginErr)+'</div>'
+   +'<button class="btn accent" data-act="login" '+(S.busy?"disabled":"")+'>'+(S.busy?"Signing in":"Sign in as "+(ceo?"CEO":"Keeper"))+'</button></div></div>';
+}
+function setupView(){
+  return '<div class="setup card"><div class="logo"><i>'+ic("bolt",19,2)+'</i>Keepline</div><h1 style="font-weight:500;letter-spacing:-.03em">One more step</h1>'
+   +'<p>Open <code>config.js</code> and paste your Supabase project URL and anon key, then reload. The README has the full steps.</p></div>';
+}
+function render(){
+  var el=document.getElementById("app"),keepPw="";
+  var pwEl=document.getElementById("pw");if(pwEl)keepPw=pwEl.value;
+  if(!ready){el.innerHTML=setupView();return}
+  if(S.booting){el.innerHTML='<div class="login"><div class="muted">Loading</div></div>';return}
+  if(!S.role){el.innerHTML=loginView();var p=document.getElementById("pw");if(p){p.value=keepPw;if(!S.busy)p.focus()}return}
+  if(S.error){el.innerHTML=header()+'<div class="card" style="margin-top:24px"><b>Something is not set up yet.</b><p class="muted">'+h(S.error)+'</p></div>';return}
+  var body;
+  if(S.role==="ceo")body=S.view==="pulse"?ceoPulse():itemsView();else body=S.view==="today"?keeperToday():itemsView();
+  el.innerHTML=header()+body;
+}
+/* ---------- modals ---------- */
+var layer=document.getElementById("layer"),tT;
+function toast(m){var o=document.querySelector(".toast");if(o)o.remove();var e=document.createElement("div");e.className="toast";e.setAttribute("role","status");e.textContent=m;document.body.appendChild(e);clearTimeout(tT);tT=setTimeout(function(){e.remove()},2800)}
+function modal(html){layer.innerHTML='<div class="scrim" data-act="scrim"><div class="modal" role="dialog" aria-modal="true">'+html+'</div></div>'}
+function closeModal(){layer.innerHTML=""}
+var flagCtx=null;
+function flagModal(kind,id){
+  var title=kind==="item"?(item(+id).name+" ("+item(+id).company+")"):(id==="leads"?"New leads found":"Reach-outs today");
+  flagCtx={kind:kind,id:id,title:title};
+  modal('<h3>Raise a red flag</h3><p class="sub">'+h(KEEPER())+' will see it at the top of their screen.</p>'
+   +'<div class="target"><span class="av sm" style="background:var(--accent)">'+ic("flag",15)+'</span><b style="font-weight:600">'+h(title)+'</b></div>'
+   +'<div class="fld"><label for="fnote">What should they look at?</label><textarea id="fnote" placeholder="Add a short note (optional)"></textarea>'
+   +'<div class="quick"><button data-act="quick" data-t="Need an update on this today.">Need an update</button><button data-act="quick" data-t="This is slipping. Please chase today.">Chase today</button><button data-act="quick" data-t="Not going well. Call me.">Call me</button></div></div>'
+   +'<div class="macts"><button class="btn ghost" data-act="close">Cancel</button><button class="btn accent" data-act="flag-send">'+ic("flag",17)+'Send flag</button></div>');
+  setTimeout(function(){var n=document.getElementById("fnote");if(n)n.focus()},30);
+}
+async function sendFlag(){
+  var note=(document.getElementById("fnote").value||"").trim(),c=flagCtx;
+  var r=await sb.from("flags").insert({kind:c.kind,ref:String(c.id),title:c.title,note:note}).select().single();
+  if(r.error)throw r.error;
+  S.flags.push(mapFlag(r.data));
+  modal('<div class="ok">'+ic("check",20,2.2)+'Flag sent</div><h3>'+h(KEEPER())+' will see it</h3><p class="sub">It shows at the top of their check-in screen until they mark it handled.</p>'
+   +'<div class="macts"><button class="btn" data-act="close">Done</button></div>');
+  render();
+}
+function chips(g,list,cur){return '<div class="stages" data-grp="'+g+'">'+list.map(function(s){return '<button data-act="pick" data-g="'+g+'" data-v="'+s+'" class="'+(s===cur?"on":"")+'">'+s+'</button>'}).join("")+'</div>'}
+function itemModal(id){
+  var d=new Date();d.setDate(d.getDate()+1);var tomorrow=d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+  var l=id?item(id):{id:0,name:"",company:"",from:"LinkedIn",stage:"Talking",action:"Meeting",next:tomorrow,time:"",note:""};
+  S._ed={id:id||0,stage:l.stage==="Lost"?"":l.stage,action:l.action||"Meeting"};
+  var froms=["LinkedIn","WhatsApp","Reddit","X (Twitter)","Email","Other"].map(function(c){return '<option'+(c===l.from?" selected":"")+'>'+c+'</option>'}).join("");
+  modal('<h3>'+(id?"Update":"Add important item")+'</h3><p class="sub">'+(id?h(l.name)+", "+h(l.company)+(l.stage==="Lost"?" (did not convert)":""):"Someone "+h(CEO())+" should not lose track of.")+'</p>'
+   +(id?"":'<div class="two"><div class="fld"><label for="ln">Name</label><input id="ln" placeholder="Full name"></div><div class="fld"><label for="lc">Company</label><input id="lc" placeholder="Company"></div></div><div class="fld"><label for="lfrom">Found on</label><select id="lfrom">'+froms+'</select></div>')
+   +'<div class="fld"><label>Where are we</label>'+chips("stage",STAGES,S._ed.stage)+'</div>'
+   +'<div class="fld"><label>What is next</label>'+chips("action",ACTIONS,S._ed.action)+'</div>'
+   +'<div class="two"><div class="fld"><label for="ld">On</label><input id="ld" type="date" value="'+h(l.next)+'"></div><div class="fld"><label for="lt">Time (optional)</label><input id="lt" type="time" value="'+h(l.time)+'"></div></div>'
+   +'<div class="fld"><label for="lnote">Comment</label><textarea id="lnote" placeholder="What happened, what is next">'+h(l.note)+'</textarea></div>'
+   +'<div class="macts"><button class="btn ghost" data-act="close">Cancel</button><button class="btn accent" data-act="item-save">Save</button></div>'
+   +(id?'<div class="dz" id="dz">'+dzMain(l)+'</div>':""));
+}
+function dzMain(l){return (l.stage!=="Lost"?'<button class="btn red small" data-act="lose">Did not convert</button>':'')+'<button class="btn red small" data-act="del-ask">Delete</button><span class="muted" style="font-size:13px;margin-left:auto">'+(l.stage!=="Lost"?"Moves it to Lost, or removes it.":"Pick a stage above to reopen it.")+'</span>'}
+function readForm(){var g=function(i){var n=document.getElementById(i);return n?n.value.trim():""};return {name:g("ln"),company:g("lc"),from:g("lfrom"),next:g("ld"),time:g("lt"),note:g("lnote")}}
+function toRow(l){return {name:l.name,company:l.company,found_on:l.from,stage:l.stage,action:l.action,next_date:l.next||null,next_time:l.time||"",note:l.note,updated_at:new Date().toISOString()}}
+async function saveItem(){
+  var e=S._ed,f=readForm(),l;
+  if(e.id){l=item(e.id);if(!e.stage&&l.stage==="Lost"){toast("Pick a stage to reopen it, or close this.");return}}
+  else{if(!f.name){document.getElementById("ln").focus();return}
+    l={id:0,name:f.name,company:f.company,from:f.from||"LinkedIn"}}
+  var nl={id:l.id,name:l.name,company:l.company,from:l.from,stage:e.stage||l.stage,action:e.action,next:f.next,time:f.time,note:f.note};
+  if(e.id){var r=await sb.from("items").update(toRow(nl)).eq("id",e.id);if(r.error)throw r.error;Object.assign(l,nl)}
+  else{var r2=await sb.from("items").insert(toRow(nl)).select().single();if(r2.error)throw r2.error;S.items.push(mapItem(r2.data))}
+  closeModal();render();toast(e.id?"Saved. "+CEO()+" sees it now.":"Added to Important.");
+}
+function awayModal(){
+  var d=new Date();d.setDate(d.getDate()+1);var t=d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+  modal('<h3>Mark yourself away</h3><p class="sub">'+h(CEO())+' will see that you are away, and no check-in is expected.</p>'
+   +'<div class="fld"><label for="aback">Back on</label><input id="aback" type="date" value="'+t+'"></div>'
+   +'<div class="fld"><label for="anote">Reason (optional)</label><input id="anote" placeholder="For example: sick day, travelling"></div>'
+   +'<div class="macts"><button class="btn ghost" data-act="close">Cancel</button><button class="btn accent" data-act="away-ok">'+ic("moon",16)+'Mark me away</button></div>');
+}
+/* ---------- actions ---------- */
+function setVal(g,id,f,v){
+  var c=S.today[g].filter(function(x){return x.id===id})[0];if(!c)return;
+  c[f]=Math.max(f==="target"?1:0,Math.min(999,isNaN(v)?0:Math.round(v)));
+}
+async function submitCheckin(){
+  var now=new Date().toISOString(),payload=clone(S.today);
+  var r=await sb.from("checkins").upsert({day:todayISO(),status:"submitted",payload:payload,submitted_at:now,back_on:null,away_note:null},{onConflict:"day"});
+  if(r.error)throw r.error;
+  var reachCfg=payload.reach.map(function(c){return {id:c.id,name:c.name,sub:c.sub||"",target:c.target}});
+  var r2=await sb.from("config").update({reach:reachCfg}).eq("id",1);
+  if(r2.error)throw r2.error;
+  S.cfg.reach=reachCfg;S.saved=payload;S.submittedAt=now;S.editTargets=false;
+  render();toast("Submitted. "+CEO()+" sees it right away.");
+}
+async function goAway(back,note){
+  var r=await sb.from("checkins").upsert({day:todayISO(),status:"away",back_on:back||null,away_note:note||null},{onConflict:"day"});
+  if(r.error)throw r.error;
+  S.away={on:true,back:back,note:note};closeModal();render();toast("Marked away. "+CEO()+" can see it.");
+}
+async function comeBack(){
+  var d=todayISO(),r;
+  if(S.saved)r=await sb.from("checkins").update({status:"submitted",back_on:null,away_note:null}).eq("day",d);
+  else r=await sb.from("checkins").delete().eq("day",d);
+  if(r.error)throw r.error;
+  S.away={on:false,back:"",note:""};render();toast("Welcome back. Your check-in is open again.");
+}
+document.addEventListener("click",function(e){
+  var el=e.target.closest("[data-act]");if(!el)return;
+  var a=el.getAttribute("data-act"),id=el.getAttribute("data-id");
+  if(a==="scrim"){if(e.target===el)closeModal();return}
+  if(a==="close"){closeModal();return}
+  if(a==="role"){S.loginRole=el.getAttribute("data-r");S.loginErr="";render();return}
+  if(a==="login"){doLogin();return}
+  if(a==="signout"){sb.auth.signOut().then(function(){S.role=null;S.items=[];S.flags=[];S.loginErr="";render()});return}
+  if(a==="nav"){S.view=el.getAttribute("data-v");render();return}
+  if(a==="filter"){S.filter=el.getAttribute("data-f");render();return}
+  if(a==="step"){var g=el.getAttribute("data-g"),f=el.getAttribute("data-f"),c=S.today[g].filter(function(x){return x.id===id})[0];setVal(g,id,f,c[f]+(+el.getAttribute("data-d")));render();return}
+  if(a==="targets"){S.editTargets=!S.editTargets;render();return}
+  if(a==="save"){guard(submitCheckin);return}
+  if(a==="away"){awayModal();return}
+  if(a==="away-ok"){var b=document.getElementById("aback").value,n=document.getElementById("anote").value.trim();guard(function(){return goAway(b,n)});return}
+  if(a==="back"){guard(comeBack);return}
+  if(a==="flag"){var k=el.getAttribute("data-k");
+    if(openFlag(k,id)){toast("Already flagged. "+KEEPER()+" can see it.");return}flagModal(k,id);return}
+  if(a==="quick"){document.getElementById("fnote").value=el.getAttribute("data-t");return}
+  if(a==="flag-send"){guard(sendFlag);return}
+  if(a==="resolve"){guard(async function(){var r=await sb.from("flags").update({open:false}).eq("id",+id);if(r.error)throw r.error;S.flags.filter(function(x){return x.id===+id})[0].open=false;render();toast("Marked as handled. "+CEO()+" sees the flag cleared.")});return}
+  if(a==="item-edit"){itemModal(+id);return}
+  if(a==="item-add"){itemModal(0);return}
+  if(a==="pick"){S._ed[el.getAttribute("data-g")]=el.getAttribute("data-v");[].forEach.call(el.parentNode.querySelectorAll("button"),function(b){b.classList.toggle("on",b===el)});return}
+  if(a==="item-save"){guard(saveItem);return}
+  if(a==="lose"){guard(async function(){var l=item(S._ed.id),f2=readForm();var nl=Object.assign({},l,{stage:"Lost",next:"",time:"",note:f2.note||l.note});var r=await sb.from("items").update(toRow(nl)).eq("id",l.id);if(r.error)throw r.error;Object.assign(l,nl);closeModal();render();toast("Moved to Lost. It no longer shows in Coming up.")});return}
+  if(a==="del-ask"){document.getElementById("dz").innerHTML='<span class="q">Delete this permanently?</span><button class="btn ghost small" data-act="del-no">Keep it</button><button class="btn red small" data-act="del-yes">Yes, delete</button>';return}
+  if(a==="del-no"){document.getElementById("dz").innerHTML=dzMain(item(S._ed.id));return}
+  if(a==="del-yes"){guard(async function(){var did=S._ed.id;var r=await sb.from("items").delete().eq("id",did);if(r.error)throw r.error;S.items=S.items.filter(function(x){return x.id!==did});S.flags=S.flags.filter(function(x){return !(x.kind==="item"&&String(x.ref)===String(did))});closeModal();render();toast("Deleted.")});return}
+});
+document.addEventListener("change",function(e){
+  var i=e.target;if(!i.classList||!i.classList.contains("num"))return;
+  setVal(i.getAttribute("data-g"),i.getAttribute("data-id"),i.getAttribute("data-f"),parseInt(i.value,10));render();
+});
+document.addEventListener("keydown",function(e){
+  if(e.key==="Escape")closeModal();
+  if(e.key==="Enter"&&e.target&&e.target.id==="pw")doLogin();
+});
+boot();
+})();
