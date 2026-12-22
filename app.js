@@ -10,10 +10,10 @@ var STAGE_CLS={"Talking":"s-talk","Meeting set":"s-meet","Met":"s-met","Converte
 var ACTIONS=["Meeting","Call","Message","Get update","Follow up"];
 var AVC=["#F26A1B","#2F7BF5","#7A4DE0","#1E9E5A","#D6477A","#0F9BB0","#B7791F"];
 var S={role:null,view:"pulse",filter:"All",editTargets:false,booting:true,error:"",loginRole:"ceo",loginErr:"",busy:false,
-  cfg:{ceo_name:"CEO",keeper_name:"Keeper",leads:[],reach:[]},items:[],flags:[],checkin:null,
+  cfg:{ceo_name:"CEO",keeper_name:"Operator",leads:[],reach:[]},items:[],flags:[],checkin:null,
   today:{leads:[],reach:[]},saved:null,away:{on:false,back:"",note:""},submittedAt:null,_ed:null};
 try{var lr=localStorage.getItem("kl_role");if(lr==="ceo"||lr==="keeper")S.loginRole=lr}catch(e){}
-var KEEPER=function(){return S.cfg.keeper_name||"Keeper"},CEO=function(){return S.cfg.ceo_name||"CEO"};
+var KEEPER=function(){return S.cfg.keeper_name||"Operator"},CEO=function(){return S.cfg.ceo_name||"CEO"};
 /* ---------- helpers ---------- */
 function h(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function pad(n){return n<10?"0"+n:""+n}
@@ -121,7 +121,7 @@ async function doLogin(){
   S.busy=true;S.loginErr="";render();
   var r=await sb.auth.signInWithPassword({email:EMAIL[S.loginRole],password:pw});
   S.busy=false;
-  if(r.error||!r.data.session){S.loginErr="Wrong password for "+(S.loginRole==="ceo"?"the CEO":"the Keeper")+".";render();return}
+  if(r.error||!r.data.session){S.loginErr="Wrong password for "+(S.loginRole==="ceo"?"the CEO":"the Operator")+".";render();return}
   try{localStorage.setItem("kl_role",S.loginRole)}catch(e){}
   await enter(r.data.session);
 }
@@ -204,8 +204,7 @@ function ceoPulse(){
 /* ---------- Important (both) ---------- */
 function itemsView(){
   var ceo=S.role==="ceo",f=S.filter,opts=["All","Active","Meetings","Converted","Lost"];
-  var list=S.items.slice().sort(function(a,b){
-    var ra=open_(a)?0:1,rb=open_(b)?0:1;if(ra!==rb)return ra-rb;
+  var list=S.items.slice().sort(function(a,b){    var ra=open_(a)?0:1,rb=open_(b)?0:1;if(ra!==rb)return ra-rb;
     var da=a.next?Date.parse(a.next):9e15,db=b.next?Date.parse(b.next):9e15;return da-db});
   list=list.filter(function(l){
     if(f==="Active")return active(l);if(f==="Meetings")return open_(l)&&l.action==="Meeting";
@@ -224,7 +223,7 @@ function itemsView(){
    +'<section class="card imp '+(ceo?"ro":"")+'"><div class="cardhead"><div class="lbl"><i>'+ic("star",18)+'</i>'+(ceo?"Conversations that matter":"Meetings, DMs and updates to track")+'</div></div>'+filt
    +'<div class="tbl"><div class="th"><span>Person</span><span>Stage</span><span>Next step</span><span>Comment</span><span></span></div>'+(rows||'<div class="empty">'+(S.items.length?"Nothing in this filter.":empty)+'</div>')+'</div></section>';
 }
-/* ---------- Keeper check-in ---------- */
+/* ---------- Operator check-in ---------- */
 function stepper(g,id,f,v){
   return '<div class="step"><button data-act="step" data-g="'+g+'" data-id="'+h(id)+'" data-f="'+f+'" data-d="-1" aria-label="Decrease">&minus;</button>'
    +'<input class="num" inputmode="numeric" data-g="'+g+'" data-id="'+h(id)+'" data-f="'+f+'" value="'+v+'" aria-label="Count"><button class="plus" data-act="step" data-g="'+g+'" data-id="'+h(id)+'" data-f="'+f+'" data-d="1" aria-label="Increase">+</button></div>';
@@ -264,10 +263,10 @@ function loginView(){
   var ceo=S.loginRole==="ceo";
   return '<div class="login"><div class="card login-card"><div class="logo"><i>'+ic("bolt",19,2)+'</i>Keepline</div>'
    +'<h1>Sign in</h1><p class="sub">Who is looking?</p>'
-   +'<div class="roles" role="group" aria-label="Role"><button data-act="role" data-r="ceo" class="'+(ceo?"on":"")+'">CEO</button><button data-act="role" data-r="keeper" class="'+(!ceo?"on":"")+'">Keeper</button></div>'
+   +'<div class="roles" role="group" aria-label="Role"><button data-act="role" data-r="ceo" class="'+(ceo?"on":"")+'">CEO</button><button data-act="role" data-r="keeper" class="'+(!ceo?"on":"")+'">Operator</button></div>'
    +'<div class="fld"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" placeholder="Password"></div>'
    +'<div class="err" role="alert">'+h(S.loginErr)+'</div>'
-   +'<button class="btn accent" data-act="login" '+(S.busy?"disabled":"")+'>'+(S.busy?"Signing in":"Sign in as "+(ceo?"CEO":"Keeper"))+'</button></div></div>';
+   +'<button class="btn accent" data-act="login" '+(S.busy?"disabled":"")+'>'+(S.busy?"Signing in":"Sign in as "+(ceo?"CEO":"Operator"))+'</button></div></div>';
 }
 function setupView(){
   return '<div class="setup card"><div class="logo"><i>'+ic("bolt",19,2)+'</i>Keepline</div><h1 style="font-weight:500;letter-spacing:-.03em">One more step</h1>'
