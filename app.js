@@ -16,11 +16,45 @@ function dfield(a,v){
   if(k==="tel")return '<label for="ldet">Phone number</label><input id="ldet" type="tel" inputmode="tel" placeholder="+91 98765 43210" value="'+h(v)+'">';
   return '<label for="ldet">Update on which platform</label><select id="ldet"><option value="">Choose a platform</option>'+PLATS.map(function(p){return '<option'+(p===v?" selected":"")+'>'+p+'</option>'}).join("")+'</select>';
 }
+function clip(t,n){return t.length>n?t.slice(0,n-1)+"\u2026":t}
+function p2(n){return (n<10?"0":"")+n}
+function calTimes(l){
+  var d=(l.next||"").replace(/-/g,"");
+  if(l.time&&/^\d\d:\d\d/.test(l.time)){
+    var hh=+l.time.slice(0,2),mm=+l.time.slice(3,5),e=new Date(2000,0,1,hh,mm+30);
+    return {s:d+"T"+p2(hh)+p2(mm)+"00",e:d+"T"+p2(e.getHours())+p2(e.getMinutes())+"00",allday:false};
+  }
+  var n=new Date(l.next+"T00:00:00");n.setDate(n.getDate()+1);
+  return {s:d,e:n.getFullYear()+p2(n.getMonth()+1)+p2(n.getDate()),allday:true};
+}
+function calInfo(l){
+  var k=dkind(l.action),v=l.detail||"";
+  return {title:l.action+": "+l.name+(l.company?" ("+l.company+")":""),
+    loc:k==="url"?v:(k==="tel"?v:""),
+    desc:[l.note,k==="url"&&v?"Link: "+v:"",k==="tel"&&v?"Phone: "+v:"",k==="plat"&&v?"On: "+v:"","Added from Keepline"].filter(Boolean).join("\n")};
+}
+function gcalUrl(l){
+  var t=calTimes(l),c=calInfo(l);
+  return "https://calendar.google.com/calendar/render?action=TEMPLATE&text="+encodeURIComponent(c.title)+"&dates="+t.s+"/"+t.e+"&details="+encodeURIComponent(c.desc)+(c.loc?"&location="+encodeURIComponent(c.loc):"");
+}
+function icsUrl(l){
+  var t=calTimes(l),c=calInfo(l),esc=function(x){return String(x).replace(/\\/g,"\\\\").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/\n/g,"\\n")};
+  var n=new Date(),st=n.getUTCFullYear()+p2(n.getUTCMonth()+1)+p2(n.getUTCDate())+"T"+p2(n.getUTCHours())+p2(n.getUTCMinutes())+p2(n.getUTCSeconds())+"Z";
+  var L=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Keepline//EN","BEGIN:VEVENT","UID:keepline-"+l.id+"-"+t.s+"@keepline","DTSTAMP:"+st,
+    t.allday?"DTSTART;VALUE=DATE:"+t.s:"DTSTART:"+t.s,t.allday?"DTEND;VALUE=DATE:"+t.e:"DTEND:"+t.e,"SUMMARY:"+esc(c.title),"DESCRIPTION:"+esc(c.desc)];
+  if(c.loc)L.push("LOCATION:"+esc(c.loc));
+  L.push("END:VEVENT","END:VCALENDAR");
+  return "data:text/calendar;charset=utf-8,"+encodeURIComponent(L.join("\r\n"));
+}
 function ddisp(l){
-  var v=l.detail;if(!v)return "";var k=dkind(l.action),st='display:block;font-size:13px;margin-top:2px';
-  if(k==="url"){if(!/^https?:\/\//i.test(v))return "";return '<a class="dlink" style="'+st+'" href="'+h(v)+'" target="_blank" rel="noopener">'+(l.action==="Call"?"Join call":"Join meeting")+'</a>'}
-  if(k==="tel"){var t=v.replace(/[^0-9+]/g,"");return '<a class="dlink" style="'+st+'" href="tel:'+h(t)+'">'+h(v)+'</a>'}
-  return '<span class="muted" style="'+st+'">on '+h(v)+'</span>';
+  var v=l.detail||"",k=dkind(l.action),x="";
+  if(v){
+    if(k==="url"){if(/^https?:\/\//i.test(v))x='<a class="dlink" href="'+h(v)+'" target="_blank" rel="noopener" title="'+h(v)+'">'+ic("link",14,2)+h(clip(v.replace(/^https?:\/\//i,"").replace(/\/$/,""),34))+'</a>'}
+    else if(k==="tel"){x='<a class="dlink" href="tel:'+h(v.replace(/[^0-9+]/g,""))+'">'+ic("phone",14,2)+h(v)+'</a>'}
+    else x='<span class="muted dplat">on '+h(v)+'</span>';
+  }
+  if(l.next&&open_(l)&&diff(l.next)>=0)x+='<button class="calbtn" data-act="cal" data-id="'+l.id+'" title="Add to calendar" aria-label="Add to calendar">'+ic("cal",15)+'</button>';
+  return x?'<div class="dline">'+x+'</div>':"";
 }
 var AVC=["#F26A1B","#2F7BF5","#7A4DE0","#1E9E5A","#D6477A","#0F9BB0","#B7791F"];
 var S={role:null,view:"pulse",filter:"All",editTargets:false,booting:true,error:"",loginRole:"ceo",loginErr:"",busy:false,
@@ -51,6 +85,8 @@ var IC={
  flag:'<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
  plus:'<path d="M12 5v14M5 12h14"/>',
  edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+ link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+ phone:'<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
  cal:'<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/>',
  arrow:'<path d="M7 17 17 7M9 7h8v8"/>',
  bolt:'<path d="M13 3 5 13h6l-1 8 8-10h-6z"/>',
@@ -235,7 +271,7 @@ function ceoPulse(){
   var up=upcoming(),rows=up.slice(0,5).map(function(l){
     var n=diff(l.next),p=dp(l.next),cl=n<0?"late":(n===0?"today":""),f=openFlag("item",l.id);
     return '<div class="row"><div class="date '+cl+'"><small>'+p.dow+'</small><b>'+p.day+'</b></div>'
-     +'<div class="who"><b>'+h(l.name)+'</b><span>'+h(l.company)+' · from '+h(l.from)+'</span><span class="note"><span class="act '+(n<0?"late":"")+'">'+h(l.action)+(l.time?" at "+h(l.time):"")+(n<0?", "+h(when(l.next)):"")+'.</span> '+h(l.note)+'</span></div>'
+     +'<div class="who"><b>'+h(l.name)+'</b><span>'+h(l.company)+' · from '+h(l.from)+'</span><span class="note"><span class="act '+(n<0?"late":"")+'">'+h(l.action)+(l.time?" at "+h(l.time):"")+(n<0?", "+h(when(l.next)):"")+'.</span> '+h(l.note)+'</span>'+ddisp(l)+'</div>'
      +stagePill(l.stage)+flagBtn("item",l.id,f)+'</div>';
   }).join("");
   var coming='<section class="card c7"><div class="cardhead"><div class="lbl"><i>'+ic("cal",18)+'</i>Coming up</div><button class="circ" data-act="nav" data-v="items" aria-label="See all">'+ic("arrow",17)+'</button></div>'+(rows||'<div class="empty">Nothing planned yet.</div>')
@@ -532,6 +568,11 @@ document.addEventListener("click",function(e){
   var el=e.target.closest("[data-act]");if(!el)return;
   var a=el.getAttribute("data-act"),id=el.getAttribute("data-id");
   if(a==="scrim"){if(e.target===el)closeModal();return}
+  if(a==="cal"){var cl=item(+id);if(!cl)return;var ct=calInfo(cl);
+    modal('<h3>Add to calendar</h3><p class="sub">'+h(ct.title)+'<br>'+h(when(cl.next))+(cl.time?" \u00b7 "+h(cl.time):" (all day)")+'</p>'
+     +'<div class="calopts"><a class="btn accent" href="'+h(gcalUrl(cl))+'" target="_blank" rel="noopener">'+ic("cal",17)+'Google Calendar</a>'
+     +'<a class="btn ghost" href="'+icsUrl(cl)+'" download="keepline-event.ics">'+ic("arrow",16)+'Apple or Outlook (.ics)</a></div>'
+     +'<div class="macts"><button class="btn ghost" data-act="close">Close</button></div>');return}
   if(a==="close"){closeModal();return}
   if(a==="role"){S.loginRole=el.getAttribute("data-r");S.loginErr="";render();return}
   if(a==="login"){doLogin();return}
