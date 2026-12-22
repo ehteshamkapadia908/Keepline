@@ -8,6 +8,20 @@ var EMAIL={ceo:"ceo@keepline.test",keeper:"keeper@keepline.test"};
 var STAGES=["Talking","Meeting set","Met","Converted"];
 var STAGE_CLS={"Talking":"s-talk","Meeting set":"s-meet","Met":"s-met","Converted":"s-work","Lost":"s-drop"};
 var ACTIONS=["Meeting","Call","Message","Get update","Follow up"];
+var PLATS=["LinkedIn","WhatsApp","Email","X (Twitter)","Phone call","Other"];
+function dkind(a){return a==="Meeting"||a==="Call"?"url":a==="Message"?"tel":"plat"}
+function dfield(a,v){
+  var k=dkind(a);
+  if(k==="url")return '<label for="ldet">'+(a==="Call"?"Call URL":"Meeting URL")+'</label><input id="ldet" type="url" inputmode="url" autocapitalize="off" placeholder="'+(a==="Call"?"https://...  (Zoom, Meet, Teams)":"https://meet.google.com/...")+'" value="'+h(v)+'">';
+  if(k==="tel")return '<label for="ldet">Phone number</label><input id="ldet" type="tel" inputmode="tel" placeholder="+91 98765 43210" value="'+h(v)+'">';
+  return '<label for="ldet">Update on which platform</label><select id="ldet"><option value="">Choose a platform</option>'+PLATS.map(function(p){return '<option'+(p===v?" selected":"")+'>'+p+'</option>'}).join("")+'</select>';
+}
+function ddisp(l){
+  var v=l.detail;if(!v)return "";var k=dkind(l.action),st='display:block;font-size:13px;margin-top:2px';
+  if(k==="url"){if(!/^https?:\/\//i.test(v))return "";return '<a class="dlink" style="'+st+'" href="'+h(v)+'" target="_blank" rel="noopener">'+(l.action==="Call"?"Join call":"Join meeting")+'</a>'}
+  if(k==="tel"){var t=v.replace(/[^0-9+]/g,"");return '<a class="dlink" style="'+st+'" href="tel:'+h(t)+'">'+h(v)+'</a>'}
+  return '<span class="muted" style="'+st+'">on '+h(v)+'</span>';
+}
 var AVC=["#F26A1B","#2F7BF5","#7A4DE0","#1E9E5A","#D6477A","#0F9BB0","#B7791F"];
 var S={role:null,view:"pulse",filter:"All",editTargets:false,booting:true,error:"",loginRole:"ceo",loginErr:"",busy:false,
   hist:[],latest:null,perf:"daily",cfg:{ceo_name:"CEO",keeper_name:"Operator",leads:[],reach:[]},items:[],flags:[],checkin:null,requests:[],
@@ -103,7 +117,7 @@ function flagBtn(kind,id,f){
   return '<button class="circ flag '+(f?"on":"")+'" data-act="flag" data-k="'+kind+'" data-id="'+h(id)+'" aria-label="'+(f?"Flag open":"Raise a red flag")+'" title="'+(f?"Flag open":"Raise a red flag")+'">'+ic("flag",16)+'</button>';
 }
 /* ---------- data layer ---------- */
-function mapItem(r){return {id:r.id,name:r.name,company:r.company||"",from:r.found_on||"",stage:r.stage,action:r.action||"",next:r.next_date||"",time:r.next_time||"",note:r.note||"",created:r.created_at||"",updated:r.updated_at||""}}
+function mapItem(r){return {id:r.id,name:r.name,company:r.company||"",from:r.found_on||"",stage:r.stage,action:r.action||"",next:r.next_date||"",time:r.next_time||"",note:r.note||"",detail:r.next_detail||"",created:r.created_at||"",updated:r.updated_at||""}}
 function mapFlag(r){return {id:r.id,kind:r.kind,ref:r.ref,title:r.title,note:r.note||"",open:!!r.open}}
 async function loadAll(keepDraft){
   var d=todayISO();
@@ -176,7 +190,7 @@ function header(){
   var nm=ceo?CEO():KEEPER();
   return '<div class="top"><div class="logo"><i>'+ic("bolt",19,2)+'</i>Keepline</div>'
    +'<nav class="nav" aria-label="Sections">'+nav+'</nav>'
-   +'<div class="right"><div class="user"><span class="av" style="background:'+(ceo?"#F26A1B":"#2F7BF5")+'">'+h(ini(nm))+'</span><div><b>'+h(nm)+'</b><small>'+(ceo?"Read-only":"Can edit")+'</small></div></div>'
+   +'<div class="right"><div class="user"><span class="av" style="background:'+(ceo?"#F26A1B":"#2F7BF5")+'">'+h(ini(nm))+'</span><div><b>'+h(nm)+'</b><small>'+(ceo?"CEO":"Operator")+'</small></div></div>'
    +'<button class="circ signout" data-act="signout" aria-label="Sign out" title="Sign out">'+ic("out",17)+'</button></div></div>';
 }
 function titlebar(t,extra){
@@ -231,7 +245,7 @@ function ceoPulse(){
   var pipe='<section class="card c5"><div class="cardhead"><div class="lbl"><i>'+ic("funnel",18)+'</i>Pipeline</div><span class="muted" style="font-size:13px">'+cnt["Lost"]+' did not convert</span></div><div class="pipe">'
    +STAGES.map(function(s){return '<div><div class="big">'+cnt[s]+'</div><span>'+s+'</span></div>'}).join("")+'</div>'
    +'<div class="pbar">'+STAGES.map(function(s){return '<i style="flex:'+Math.max(cnt[s],.0001)+';background:'+cols[s]+';opacity:'+(cnt[s]?1:.15)+'"></i>'}).join("")+'</div></section>';
-  return titlebar("Pulse",'<span class="pill plain">'+ic("eye",16)+'&nbsp;Read-only. You can raise flags.</span>')
+  return titlebar("Pulse",'<span class="pill plain">'+ic("eye",16)+'&nbsp;Live view. You can raise flags and add items.</span>')
    +'<div class="grid">'+reqCard()+hero+out+coming+pipe+'</div>';
 }
 /* ---------- Important (both) ---------- */
@@ -244,16 +258,16 @@ function itemsView(){
     if(f==="Converted")return l.stage==="Converted";if(f==="Lost")return l.stage==="Lost";return true});
   var rows=list.map(function(l){
     var fl=openFlag("item",l.id),n=l.next?diff(l.next):0,late=l.next&&n<0&&open_(l);
-    var nextc=open_(l)&&l.next?'<b class="act '+(late?"late":"")+'" style="display:block">'+h(l.action||"Next step")+'</b><span class="muted" style="font-size:13px">'+h(when(l.next))+(l.time?" · "+h(l.time):"")+'</span>':'<span class="muted">'+(open_(l)?"No date set":"Closed")+'</span>';
-    var act=ceo?'<div class="rowact">'+flagBtn("item",l.id,fl)+'</div>':'<div class="rowact"><button class="btn ghost small" data-act="item-edit" data-id="'+l.id+'">'+ic("edit",15)+'Update</button></div>';
+    var nextc=open_(l)&&l.next?'<b class="act '+(late?"late":"")+'" style="display:block">'+h(l.action||"Next step")+'</b><span class="muted" style="font-size:13px">'+h(when(l.next))+(l.time?" · "+h(l.time):"")+'</span>'+ddisp(l):'<span class="muted">'+(open_(l)?"No date set":"Closed")+'</span>'+(open_(l)?ddisp(l):"");
+    var act=ceo?'<div class="rowact">'+flagBtn("item",l.id,fl)+'<button class="btn ghost small" data-act="item-edit" data-id="'+l.id+'">'+ic("edit",15)+'Update</button></div>':'<div class="rowact"><button class="btn ghost small" data-act="item-edit" data-id="'+l.id+'">'+ic("edit",15)+'Update</button></div>';
     return '<div class="tr"><div class="cell-who">'+av(l.name)+'<div style="min-width:0"><b>'+h(l.name)+(fl?'<span class="flagmark" title="Flag open">'+ic("flag",14)+'</span>':"")+'</b><span>'+h(l.company)+' · '+h(l.from)+'</span></div></div>'
      +'<div>'+stagePill(l.stage)+'</div><div>'+nextc+'</div><div style="color:#55555a;font-size:14px">'+h(l.note)+'</div>'+act+'</div>';
   }).join("");
   var filt='<div class="filters">'+opts.map(function(o){return '<button data-act="filter" data-f="'+o+'" class="'+(f===o?"on":"")+'">'+o+'</button>'}).join("")+'</div>';
-  var add=ceo?"":'<button class="btn accent" data-act="item-add">'+ic("plus",17,2.2)+'Add important item</button>';
-  var empty=ceo?'Nothing here yet. '+h(KEEPER())+' adds the people and meetings that matter.':'Nothing here yet. Tap "Add important item" for a meeting, a DM to send or an update to ask for.';
+  var add='<button class="btn accent" data-act="item-add">'+ic("plus",17,2.2)+'Add important item</button>';
+  var empty=ceo?'Nothing here yet. Tap "Add important item" for a person or meeting that matters.':'Nothing here yet. Tap "Add important item" for a meeting, a DM to send or an update to ask for.';
   return titlebar("Important",add)
-   +'<section class="card imp '+(ceo?"ro":"")+'"><div class="cardhead"><div class="lbl"><i>'+ic("star",18)+'</i>'+(ceo?"Conversations that matter":"Meetings, DMs and updates to track")+'</div></div>'+filt
+   +'<section class="card imp"><div class="cardhead"><div class="lbl"><i>'+ic("star",18)+'</i>'+(ceo?"Conversations that matter":"Meetings, DMs and updates to track")+'</div></div>'+filt
    +'<div class="tbl"><div class="th"><span>Person</span><span>Stage</span><span>Next step</span><span>Comment</span><span></span></div>'+(rows||'<div class="empty">'+(S.items.length?"Nothing in this filter.":empty)+'</div>')+'</div></section>';
 }
 function reqCard(){
@@ -424,29 +438,31 @@ function chips(g,list,cur){return '<div class="stages" data-grp="'+g+'">'+list.m
 function itemModal(id){
   var d=new Date();d.setDate(d.getDate()+1);var tomorrow=d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
   var l=id?item(id):{id:0,name:"",company:"",from:"LinkedIn",stage:"Talking",action:"Meeting",next:tomorrow,time:"",note:""};
-  S._ed={id:id||0,stage:l.stage==="Lost"?"":l.stage,action:l.action||"Meeting"};
+  var isCeo=S.role==="ceo";S._ed={id:id||0,stage:l.stage==="Lost"?"":l.stage,action:l.action||"Meeting",det:{}};S._ed.det[dkind(S._ed.action)]=l.detail||"";
   var froms=["LinkedIn","WhatsApp","Reddit","X (Twitter)","Email","Other"].map(function(c){return '<option'+(c===l.from?" selected":"")+'>'+c+'</option>'}).join("");
-  modal('<h3>'+(id?"Update":"Add important item")+'</h3><p class="sub">'+(id?h(l.name)+", "+h(l.company)+(l.stage==="Lost"?" (did not convert)":""):"Someone "+h(CEO())+" should not lose track of.")+'</p>'
+  modal('<h3>'+(id?"Update":"Add important item")+'</h3><p class="sub">'+(id?h(l.name)+", "+h(l.company)+(l.stage==="Lost"?" (did not convert)":""):(isCeo?"A person or meeting you want to keep track of.":"Someone "+h(CEO())+" should not lose track of."))+'</p>'
    +(id?"":'<div class="two"><div class="fld"><label for="ln">Name</label><input id="ln" placeholder="Full name"></div><div class="fld"><label for="lc">Company</label><input id="lc" placeholder="Company"></div></div><div class="fld"><label for="lfrom">Found on</label><select id="lfrom">'+froms+'</select></div>')
    +'<div class="fld"><label>Where are we</label>'+chips("stage",STAGES,S._ed.stage)+'</div>'
    +'<div class="fld"><label>What is next</label>'+chips("action",ACTIONS,S._ed.action)+'</div>'
+   +'<div class="fld" id="detfld">'+dfield(S._ed.action,S._ed.det[dkind(S._ed.action)]||"")+'</div>'
    +'<div class="two"><div class="fld"><label for="ld">On</label><input id="ld" type="date" value="'+h(l.next)+'"></div><div class="fld"><label for="lt">Time (optional)</label><input id="lt" type="time" value="'+h(l.time)+'"></div></div>'
    +'<div class="fld"><label for="lnote">Comment</label><textarea id="lnote" placeholder="What happened, what is next">'+h(l.note)+'</textarea></div>'
    +'<div class="macts"><button class="btn ghost" data-act="close">Cancel</button><button class="btn accent" data-act="item-save">Save</button></div>'
-   +(id?'<div class="dz" id="dz">'+dzMain(l)+'</div>':""));
+   +(id&&!isCeo?'<div class="dz" id="dz">'+dzMain(l)+'</div>':""));
 }
 function dzMain(l){return (l.stage!=="Lost"?'<button class="btn red small" data-act="lose">Did not convert</button>':'')+'<button class="btn red small" data-act="del-ask">Delete</button><span class="muted" style="font-size:13px;margin-left:auto">'+(l.stage!=="Lost"?"Moves it to Lost, or removes it.":"Pick a stage above to reopen it.")+'</span>'}
-function readForm(){var g=function(i){var n=document.getElementById(i);return n?n.value.trim():""};return {name:g("ln"),company:g("lc"),from:g("lfrom"),next:g("ld"),time:g("lt"),note:g("lnote")}}
-function toRow(l){return {name:l.name,company:l.company,found_on:l.from,stage:l.stage,action:l.action,next_date:l.next||null,next_time:l.time||"",note:l.note,updated_at:new Date().toISOString()}}
+function readForm(){var g=function(i){var n=document.getElementById(i);return n?n.value.trim():""};return {name:g("ln"),company:g("lc"),from:g("lfrom"),next:g("ld"),time:g("lt"),detail:g("ldet"),note:g("lnote")}}
+function fixDet(a,v){v=(v||"").trim();if(dkind(a)==="url"&&v&&!/^https?:\/\//i.test(v))v="https://"+v;return v}
+function toRow(l){return {name:l.name,company:l.company,found_on:l.from,stage:l.stage,action:l.action,next_date:l.next||null,next_time:l.time||"",next_detail:l.detail||"",note:l.note,updated_at:new Date().toISOString()}}
 async function saveItem(){
   var e=S._ed,f=readForm(),l;
   if(e.id){l=item(e.id);if(!e.stage&&l.stage==="Lost"){toast("Pick a stage to reopen it, or close this.");return}}
   else{if(!f.name){document.getElementById("ln").focus();return}
     l={id:0,name:f.name,company:f.company,from:f.from||"LinkedIn"}}
-  var nl={id:l.id,name:l.name,company:l.company,from:l.from,stage:e.stage||l.stage,action:e.action,next:f.next,time:f.time,note:f.note};
+  var nl={id:l.id,name:l.name,company:l.company,from:l.from,stage:e.stage||l.stage,action:e.action,next:f.next,time:f.time,detail:fixDet(e.action,f.detail),note:f.note};
   if(e.id){var r=await sb.from("items").update(toRow(nl)).eq("id",e.id);if(r.error)throw r.error;Object.assign(l,nl)}
   else{var r2=await sb.from("items").insert(toRow(nl)).select().single();if(r2.error)throw r2.error;S.items.push(mapItem(r2.data))}
-  closeModal();render();toast(e.id?"Saved. "+CEO()+" sees it now.":"Added to Important.");
+  closeModal();render();toast(e.id?"Saved. "+(S.role==="ceo"?KEEPER():CEO())+" sees it now.":"Added to Important.");
 }
 function awayModal(){
   var d=new Date();d.setDate(d.getDate()+1);var t=d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
@@ -541,7 +557,9 @@ document.addEventListener("click",function(e){
   if(a==="req-yes"||a==="req-no"){var ok=a==="req-yes";guard(async function(){var rr=await sb.rpc("decide_change",{req_id:+id,approve:ok});if(rr.error)throw rr.error;await loadAll(true);render();toast(ok?"Approved. It is live now.":"Declined.")});return}
   if(a==="item-edit"){itemModal(+id);return}
   if(a==="item-add"){itemModal(0);return}
-  if(a==="pick"){S._ed[el.getAttribute("data-g")]=el.getAttribute("data-v");[].forEach.call(el.parentNode.querySelectorAll("button"),function(b){b.classList.toggle("on",b===el)});return}
+  if(a==="pick"){var pg=el.getAttribute("data-g"),pv=el.getAttribute("data-v");
+    if(pg==="action"){var di=document.getElementById("ldet");if(di)S._ed.det[dkind(S._ed.action)]=di.value;S._ed.action=pv;var df=document.getElementById("detfld");if(df)df.innerHTML=dfield(pv,S._ed.det[dkind(pv)]||"")}
+    S._ed[pg]=pv;[].forEach.call(el.parentNode.querySelectorAll("button"),function(b){b.classList.toggle("on",b===el)});return}
   if(a==="item-save"){guard(saveItem);return}
   if(a==="lose"){guard(async function(){var l=item(S._ed.id),f2=readForm();var nl=Object.assign({},l,{stage:"Lost",next:"",time:"",note:f2.note||l.note});var r=await sb.from("items").update(toRow(nl)).eq("id",l.id);if(r.error)throw r.error;Object.assign(l,nl);closeModal();render();toast("Moved to Lost. It no longer shows in Coming up.")});return}
   if(a==="del-ask"){document.getElementById("dz").innerHTML='<span class="q">Delete this permanently?</span><button class="btn ghost small" data-act="del-no">Keep it</button><button class="btn red small" data-act="del-yes">Yes, delete</button>';return}
