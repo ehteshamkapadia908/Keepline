@@ -58,7 +58,7 @@ function ddisp(l){
 }
 var AVC=["#F26A1B","#2F7BF5","#7A4DE0","#1E9E5A","#D6477A","#0F9BB0","#B7791F"];
 var S={role:null,view:"pulse",filter:"All",editTargets:false,booting:true,error:"",loginRole:"ceo",loginErr:"",busy:false,
-  hist:[],latest:null,perf:"daily",cfg:{ceo_name:"CEO",keeper_name:"Operator",leads:[],reach:[]},items:[],flags:[],checkin:null,requests:[],
+  hist:[],latest:null,comments:[],_thread:0,perf:"daily",cfg:{ceo_name:"CEO",keeper_name:"Operator",leads:[],reach:[]},items:[],flags:[],checkin:null,requests:[],
   today:{leads:[],reach:[]},saved:null,away:{on:false,back:"",note:""},submittedAt:null,_ed:null};
 try{var lr=localStorage.getItem("kl_role");if(lr==="ceo"||lr==="keeper")S.loginRole=lr}catch(e){}
 var KEEPER=function(){return S.cfg.keeper_name||"Operator"},CEO=function(){return S.cfg.ceo_name||"CEO"};
@@ -88,6 +88,7 @@ var IC={
  link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
  phone:'<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
  cal:'<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/>',
+ chat:'<path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>',
  arrow:'<path d="M7 17 17 7M9 7h8v8"/>',
  bolt:'<path d="M13 3 5 13h6l-1 8 8-10h-6z"/>',
  target:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>',
@@ -164,10 +165,11 @@ async function loadAll(keepDraft){
     sb.from("flags").select("*").order("id"),
     sb.from("checkins").select("*").eq("day",d).maybeSingle(),
     sb.from("change_requests").select("*").order("id",{ascending:false}).limit(5),
-    sb.from("checkins").select("day,status,payload,submitted_at").eq("status","submitted").not("payload","is",null).order("day",{ascending:false}).limit(1)
+    sb.from("checkins").select("day,status,payload,submitted_at").eq("status","submitted").not("payload","is",null).order("day",{ascending:false}).limit(1),
+    sb.from("item_comments").select("*").order("id").limit(3000)
   ]);
   for(var i=0;i<res.length;i++){if(res[i].error)throw res[i].error}
-  S.cfg=res[0].data;S.items=res[1].data.map(mapItem);S.flags=res[2].data.map(mapFlag);S.checkin=res[3].data;S.requests=res[4].data||[];S.latest=(res[5].data&&res[5].data[0])||null;
+  S.cfg=res[0].data;S.items=res[1].data.map(mapItem);S.flags=res[2].data.map(mapFlag);S.checkin=res[3].data;S.requests=res[4].data||[];S.latest=(res[5].data&&res[5].data[0])||null;S.comments=(res[6].data||[]).map(mapCmt);
   var c=S.checkin;
   S.away=c&&c.status==="away"?{on:true,back:c.back_on||"",note:c.away_note||""}:{on:false,back:"",note:""};
   S.saved=c&&c.payload?shape(c.payload):null;
@@ -182,7 +184,8 @@ async function loadHist(){
 var rt=null;
 function live(){
   if(rt||!sb.channel)return;
-  var t;rt=sb.channel("kl").on("postgres_changes",{event:"*",schema:"public"},function(){clearTimeout(t);t=setTimeout(refresh,400)}).subscribe();
+  var t;rt=sb.channel("kl").on("postgres_changes",{event:"*",schema:"public"},function(){clearTimeout(t);t=setTimeout(function(){if(S._thread)threadSync();refresh()},400)}).subscribe();
+  setInterval(function(){if(S._thread&&!document.hidden)threadSync()},6000);
 }
 async function guard(fn){
   try{await fn()}catch(e){console.error(e);toast("Could not save: "+(e&&e.message?e.message:"unknown error"));try{await loadAll(true)}catch(x){}render()}
@@ -272,7 +275,7 @@ function ceoPulse(){
     var n=diff(l.next),p=dp(l.next),cl=n<0?"late":(n===0?"today":""),f=openFlag("item",l.id);
     return '<div class="row"><div class="date '+cl+'"><small>'+p.dow+'</small><b>'+p.day+'</b></div>'
      +'<div class="who"><b>'+h(l.name)+'</b><span>'+h(l.company)+' · from '+h(l.from)+'</span><span class="note"><span class="act '+(n<0?"late":"")+'">'+h(l.action)+(l.time?" at "+h(l.time):"")+(n<0?", "+h(when(l.next)):"")+'.</span> '+h(l.note)+'</span>'+ddisp(l)+'</div>'
-     +stagePill(l.stage)+flagBtn("item",l.id,f)+'</div>';
+     +stagePill(l.stage)+'<div class="rowact">'+cmtBtn(l.id)+flagBtn("item",l.id,f)+'</div></div>';
   }).join("");
   var coming='<section class="card c7"><div class="cardhead"><div class="lbl"><i>'+ic("cal",18)+'</i>Coming up</div><button class="circ" data-act="nav" data-v="items" aria-label="See all">'+ic("arrow",17)+'</button></div>'+(rows||'<div class="empty">Nothing planned yet.</div>')
    +(up.length>5?'<div class="more"><button class="btn ghost small" data-act="nav" data-v="items">See all '+up.length+'</button></div>':"")+'</section>';
@@ -295,9 +298,9 @@ function itemsView(){
   var rows=list.map(function(l){
     var fl=openFlag("item",l.id),n=l.next?diff(l.next):0,late=l.next&&n<0&&open_(l);
     var nextc=open_(l)&&l.next?'<b class="act '+(late?"late":"")+'" style="display:block">'+h(l.action||"Next step")+'</b><span class="muted" style="font-size:13px">'+h(when(l.next))+(l.time?" · "+h(l.time):"")+'</span>'+ddisp(l):'<span class="muted">'+(open_(l)?"No date set":"Closed")+'</span>'+(open_(l)?ddisp(l):"");
-    var act=ceo?'<div class="rowact">'+flagBtn("item",l.id,fl)+'<button class="btn ghost small" data-act="item-edit" data-id="'+l.id+'">'+ic("edit",15)+'Update</button></div>':'<div class="rowact"><button class="btn ghost small" data-act="item-edit" data-id="'+l.id+'">'+ic("edit",15)+'Update</button></div>';
+    var act=ceo?'<div class="rowact">'+cmtBtn(l.id)+flagBtn("item",l.id,fl)+'<button class="btn ghost small" data-act="item-edit" data-id="'+l.id+'">'+ic("edit",15)+'Update</button></div>':'<div class="rowact">'+cmtBtn(l.id)+'<button class="btn ghost small" data-act="item-edit" data-id="'+l.id+'">'+ic("edit",15)+'Update</button></div>';
     return '<div class="tr"><div class="cell-who">'+av(l.name)+'<div style="min-width:0"><b>'+h(l.name)+(fl?'<span class="flagmark" title="Flag open">'+ic("flag",14)+'</span>':"")+'</b><span>'+h(l.company)+' · '+h(l.from)+'</span></div></div>'
-     +'<div>'+stagePill(l.stage)+'</div><div>'+nextc+'</div><div style="color:#55555a;font-size:14px">'+h(l.note)+'</div>'+act+'</div>';
+     +'<div>'+stagePill(l.stage)+'</div><div>'+nextc+'</div><div style="color:#55555a;font-size:14px">'+h(l.note)+lastC(l.id)+'</div>'+act+'</div>';
   }).join("");
   var filt='<div class="filters">'+opts.map(function(o){return '<button data-act="filter" data-f="'+o+'" class="'+(f===o?"on":"")+'">'+o+'</button>'}).join("")+'</div>';
   var add='<button class="btn accent" data-act="item-add">'+ic("plus",17,2.2)+'Add important item</button>';
@@ -449,7 +452,7 @@ function render(){
 var layer=document.getElementById("layer"),tT;
 function toast(m){var o=document.querySelector(".toast");if(o)o.remove();var e=document.createElement("div");e.className="toast";e.setAttribute("role","status");e.textContent=m;document.body.appendChild(e);clearTimeout(tT);tT=setTimeout(function(){e.remove()},2800)}
 function modal(html){layer.innerHTML='<div class="scrim" data-act="scrim"><div class="modal" role="dialog" aria-modal="true">'+html+'</div></div>'}
-function closeModal(){layer.innerHTML=""}
+function closeModal(){layer.innerHTML="";S._thread=0}
 var flagCtx=null;
 function flagModal(kind,id){
   var title=kind==="item"?(item(+id).name+" ("+item(+id).company+")"):(id==="leads"?"New leads found":"Reach-outs today");
@@ -469,6 +472,60 @@ async function sendFlag(){
   modal('<div class="ok">'+ic("check",20,2.2)+'Flag sent</div><h3>'+h(KEEPER())+' will see it</h3><p class="sub">It shows at the top of their check-in screen until they mark it handled.</p>'
    +'<div class="macts"><button class="btn" data-act="close">Done</button></div>');
   render();
+}
+/* ---------- Comments (CEO and Operator thread per item) ---------- */
+function mapCmt(r){return {id:r.id,item:r.item_id,role:r.author,body:r.body,at:r.created_at}}
+function cmts(id){return S.comments.filter(function(c){return c.item===id})}
+function seenMap(){try{return JSON.parse(localStorage.getItem("kl_seen_"+S.role)||"{}")}catch(e){return {}}}
+function markSeen(id){var l=cmts(id);if(!l.length)return;var m=seenMap();m[id]=l[l.length-1].id;try{localStorage.setItem("kl_seen_"+S.role,JSON.stringify(m))}catch(e){}}
+function unreadN(id){var sn=seenMap()[id]||0;return cmts(id).filter(function(c){return c.role!==S.role&&c.id>sn}).length}
+function cmtBtn(id){
+  var n=cmts(id).length,u=unreadN(id);
+  return '<button class="cmtbtn'+(u?" has":"")+'" data-act="thread" data-id="'+id+'" title="Comments" aria-label="Comments">'+ic("chat",15)+(n?'<b>'+n+'</b>':"")+(u?'<i class="udot"></i>':"")+'</button>';
+}
+function lastC(id){
+  var l=cmts(id);if(!l.length)return "";var c=l[l.length-1];
+  return '<div class="lastc"><b>'+h(c.role==="ceo"?CEO():KEEPER())+':</b> '+h(clip(c.body,70))+'</div>';
+}
+function cname(role){return role==="ceo"?CEO():KEEPER()}
+function ctime(iso){var d=new Date(iso),t=new Date();var same=d.toDateString()===t.toDateString();return (same?"Today":DOW[d.getDay()].charAt(0)+DOW[d.getDay()].slice(1).toLowerCase()+" "+d.getDate()+" "+MON[d.getMonth()])+", "+clock(iso)}
+function thMsgs(id){
+  var l=cmts(id);
+  if(!l.length)return '<div class="thempty">No comments yet. Add an update, a cancellation or a question about this one.</div>';
+  return l.map(function(c){var me=c.role===S.role;
+    return '<div class="msg '+(me?"me":"them")+'"><span class="who">'+h(me?"You":cname(c.role))+' \u00b7 '+h(ctime(c.at))+'</span><p>'+h(c.body)+'</p></div>'}).join("");
+}
+function openThread(id){
+  var l=item(id);if(!l)return;S._thread=id;markSeen(id);
+  modal('<h3>Comments</h3><p class="sub">'+h(l.name)+(l.company?", "+h(l.company):"")+'</p>'
+   +'<div class="thread" id="thmsgs">'+thMsgs(id)+'</div>'
+   +'<div class="compose"><textarea id="thin" rows="2" placeholder="Write a comment. '+h(S.role==="ceo"?KEEPER():CEO())+' will see it here."></textarea>'
+   +'<button class="btn accent" data-act="cmt-send">'+ic("arrow",16)+'Send</button></div>'
+   +'<div class="macts" style="margin-top:12px"><button class="btn ghost" data-act="close">Close</button></div>');
+  paintThread(true);
+  setTimeout(function(){var t=document.getElementById("thin");if(t)t.focus()},40);
+}
+function paintThread(force){
+  var box=document.getElementById("thmsgs");if(!box||!S._thread)return;
+  var n=cmts(S._thread).length;
+  if(force||box.getAttribute("data-n")!==String(n)){box.innerHTML=thMsgs(S._thread);box.setAttribute("data-n",String(n));box.scrollTop=box.scrollHeight}
+  markSeen(S._thread);
+}
+async function threadSync(){
+  var id=S._thread;if(!id||!sb)return;
+  var r=await sb.from("item_comments").select("*").eq("item_id",id).order("id");
+  if(r.error||S._thread!==id)return;
+  S.comments=S.comments.filter(function(c){return c.item!==id}).concat((r.data||[]).map(mapCmt));
+  paintThread(false);
+}
+async function sendCmt(){
+  var t=document.getElementById("thin"),id=S._thread;if(!t||!id)return;
+  var body=t.value.trim();if(!body)return;
+  t.disabled=true;
+  var r=await sb.from("item_comments").insert({item_id:id,author:S.role==="ceo"?"ceo":"keeper",body:body}).select().single();
+  t.disabled=false;
+  if(r.error)throw r.error;
+  S.comments.push(mapCmt(r.data));t.value="";paintThread(true);t.focus();
 }
 function chips(g,list,cur){return '<div class="stages" data-grp="'+g+'">'+list.map(function(s){return '<button data-act="pick" data-g="'+g+'" data-v="'+s+'" class="'+(s===cur?"on":"")+'">'+s+'</button>'}).join("")+'</div>'}
 function itemModal(id){
@@ -568,6 +625,8 @@ document.addEventListener("click",function(e){
   var el=e.target.closest("[data-act]");if(!el)return;
   var a=el.getAttribute("data-act"),id=el.getAttribute("data-id");
   if(a==="scrim"){if(e.target===el)closeModal();return}
+  if(a==="thread"){openThread(+id);return}
+  if(a==="cmt-send"){guard(sendCmt);return}
   if(a==="cal"){var cl=item(+id);if(!cl)return;var ct=calInfo(cl);
     modal('<h3>Add to calendar</h3><p class="sub">'+h(ct.title)+'<br>'+h(when(cl.next))+(cl.time?" \u00b7 "+h(cl.time):" (all day)")+'</p>'
      +'<div class="calopts"><a class="btn accent" href="'+h(gcalUrl(cl))+'" target="_blank" rel="noopener">'+ic("cal",17)+'Google Calendar</a>'
@@ -614,6 +673,7 @@ document.addEventListener("change",function(e){
 document.addEventListener("keydown",function(e){
   if(e.key==="Escape")closeModal();
   if(e.key==="Enter"&&e.target&&e.target.id==="pw")doLogin();
+  if(e.key==="Enter"&&!e.shiftKey&&e.target&&e.target.id==="thin"){e.preventDefault();guard(sendCmt)}
 });
 boot();
 })();
