@@ -10,7 +10,7 @@ var STAGE_CLS={"Talking":"s-talk","Meeting set":"s-meet","Met":"s-met","Converte
 var ACTIONS=["Meeting","Call","Message","Get update","Follow up"];
 var AVC=["#F26A1B","#2F7BF5","#7A4DE0","#1E9E5A","#D6477A","#0F9BB0","#B7791F"];
 var S={role:null,view:"pulse",filter:"All",editTargets:false,booting:true,error:"",loginRole:"ceo",loginErr:"",busy:false,
-  cfg:{ceo_name:"CEO",keeper_name:"Operator",leads:[],reach:[]},items:[],flags:[],checkin:null,requests:[],
+  hist:[],latest:null,perf:"daily",cfg:{ceo_name:"CEO",keeper_name:"Operator",leads:[],reach:[]},items:[],flags:[],checkin:null,requests:[],
   today:{leads:[],reach:[]},saved:null,away:{on:false,back:"",note:""},submittedAt:null,_ed:null};
 try{var lr=localStorage.getItem("kl_role");if(lr==="ceo"||lr==="keeper")S.loginRole=lr}catch(e){}
 var KEEPER=function(){return S.cfg.keeper_name||"Operator"},CEO=function(){return S.cfg.ceo_name||"CEO"};
@@ -45,6 +45,7 @@ var IC={
  eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
  moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
  out:'<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 8l4 4-4 4M19 12H9"/>',
+ chart:'<path d="M5 20V11M12 20V4M19 20v-6"/>',
  x:'<path d="M6 6l12 12M18 6 6 18"/>'
 };
 function ic(n,s,w){s=s||18;return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(w||1.8)+'" stroke-linecap="round" stroke-linejoin="round">'+IC[n]+'</svg>'}
@@ -102,7 +103,7 @@ function flagBtn(kind,id,f){
   return '<button class="circ flag '+(f?"on":"")+'" data-act="flag" data-k="'+kind+'" data-id="'+h(id)+'" aria-label="'+(f?"Flag open":"Raise a red flag")+'" title="'+(f?"Flag open":"Raise a red flag")+'">'+ic("flag",16)+'</button>';
 }
 /* ---------- data layer ---------- */
-function mapItem(r){return {id:r.id,name:r.name,company:r.company||"",from:r.found_on||"",stage:r.stage,action:r.action||"",next:r.next_date||"",time:r.next_time||"",note:r.note||""}}
+function mapItem(r){return {id:r.id,name:r.name,company:r.company||"",from:r.found_on||"",stage:r.stage,action:r.action||"",next:r.next_date||"",time:r.next_time||"",note:r.note||"",created:r.created_at||"",updated:r.updated_at||""}}
 function mapFlag(r){return {id:r.id,kind:r.kind,ref:r.ref,title:r.title,note:r.note||"",open:!!r.open}}
 async function loadAll(keepDraft){
   var d=todayISO();
@@ -112,15 +113,26 @@ async function loadAll(keepDraft){
     sb.from("items").select("*").order("id"),
     sb.from("flags").select("*").order("id"),
     sb.from("checkins").select("*").eq("day",d).maybeSingle(),
-    sb.from("change_requests").select("*").order("id",{ascending:false}).limit(5)
+    sb.from("change_requests").select("*").order("id",{ascending:false}).limit(5),
+    sb.from("checkins").select("day,status,payload,submitted_at").eq("status","submitted").not("payload","is",null).order("day",{ascending:false}).limit(1)
   ]);
   for(var i=0;i<res.length;i++){if(res[i].error)throw res[i].error}
-  S.cfg=res[0].data;S.items=res[1].data.map(mapItem);S.flags=res[2].data.map(mapFlag);S.checkin=res[3].data;S.requests=res[4].data||[];
+  S.cfg=res[0].data;S.items=res[1].data.map(mapItem);S.flags=res[2].data.map(mapFlag);S.checkin=res[3].data;S.requests=res[4].data||[];S.latest=(res[5].data&&res[5].data[0])||null;
   var c=S.checkin;
   S.away=c&&c.status==="away"?{on:true,back:c.back_on||"",note:c.away_note||""}:{on:false,back:"",note:""};
   S.saved=c&&c.payload?shape(c.payload):null;
   S.submittedAt=c&&c.submitted_at?c.submitted_at:null;
   if(!(keepDraft&&wasDirty))S.today=clone(S.saved||blank());
+  if(S.view==="perf")await loadHist();
+}
+async function loadHist(){
+  var r=await sb.from("checkins").select("day,status,payload,submitted_at").order("day",{ascending:false}).limit(800);
+  if(r.error)throw r.error;S.hist=r.data||[];
+}
+var rt=null;
+function live(){
+  if(rt||!sb.channel)return;
+  var t;rt=sb.channel("kl").on("postgres_changes",{event:"*",schema:"public"},function(){clearTimeout(t);t=setTimeout(refresh,400)}).subscribe();
 }
 async function guard(fn){
   try{await fn()}catch(e){console.error(e);toast("Could not save: "+(e&&e.message?e.message:"unknown error"));try{await loadAll(true)}catch(x){}render()}
@@ -132,7 +144,7 @@ async function enter(session){
   if(!S.role){await sb.auth.signOut();S.loginErr="This account has no access.";S.booting=false;render();return}
   S.view=S.role==="ceo"?"pulse":"today";S.filter="All";
   try{await loadAll(false)}catch(e){S.error="Could not load data: "+(e.message||e)+". Did you run the SQL files in Supabase?"}
-  S.booting=false;render();
+  S.booting=false;render();live();
 }
 async function doLogin(){
   var pw=document.getElementById("pw").value;
@@ -148,7 +160,7 @@ async function boot(){
   if(!ready){S.booting=false;render();return}
   var r=await sb.auth.getSession();
   if(r.data&&r.data.session){await enter(r.data.session)}else{S.booting=false;render()}
-  setInterval(refresh,30000);
+  setInterval(refresh,15000);
   document.addEventListener("visibilitychange",function(){if(!document.hidden)refresh()});
 }
 async function refresh(){
@@ -159,7 +171,7 @@ async function refresh(){
 /* ---------- views: shared ---------- */
 function header(){
   var ceo=S.role==="ceo";
-  var tabs=ceo?[["pulse","Pulse","pulse"],["items","Important","star"]]:[["today","Check-in","check"],["items","Important","star"]];
+  var tabs=ceo?[["pulse","Pulse","pulse"],["items","Important","star"],["perf","Performance","chart"]]:[["today","Check-in","check"],["items","Important","star"],["perf","Performance","chart"]];
   var nav=tabs.map(function(t){return '<button data-act="nav" data-v="'+t[0]+'" class="'+(S.view===t[0]?"on":"")+'">'+ic(t[2],17)+t[1]+'</button>'}).join("");
   var nm=ceo?CEO():KEEPER();
   return '<div class="top"><div class="logo"><i>'+ic("bolt",19,2)+'</i>Keepline</div>'
@@ -172,7 +184,7 @@ function titlebar(t,extra){
 }
 /* ---------- CEO ---------- */
 function ceoPulse(){
-  var sv=S.saved||blank(),away=S.away.on,st=status(),has=!!S.saved;
+  var stale=!S.saved&&S.latest?S.latest:null,sv=S.saved||(stale?stale.payload:blank()),away=S.away.on,st=status(),has=!!S.saved;
   var issues=st.items.length?st.items.map(function(i){return '<span class="chip '+i.cls+'">'+h(i.txt)+'</span>'}).join(""):'<span class="chip c-good">Nothing needs you</span>';
   var fresh;
   if(away)fresh='<div class="fresh"><b class="g"></b>'+h(KEEPER())+' is away until '+h(S.away.back?fmt(S.away.back):"further notice")+(S.away.note?' ('+h(S.away.note)+')':"")+'. No check-in expected.</div>';
@@ -187,12 +199,13 @@ function ceoPulse(){
   var lt=sum(sv.leads,"n"),rt=sum(sv.reach,"n"),tt=sum(sv.reach,"target"),pct=tt?rt/tt:0;
   var cls=pct>=.8?"c-good":"c-warn",txt=pct>=1?"Target hit":(pct>=.8?"On pace":"Behind");
   var chip=away?'<span class="chip c-gray">Away</span>':(has?'<span class="chip '+cls+'">'+txt+'</span>':'<span class="chip c-gray">Waiting</span>');
-  var body;
+  var body="",note="";
   if(away){
-    body='<div class="awaybox"><span class="circ">'+ic("moon",18)+'</span><div><b>'+h(KEEPER())+' is away until '+h(S.away.back?fmt(S.away.back):"further notice")+'</b><span>No outreach is expected until they are back.</span></div></div>';
+    note='<div class="awaybox"><span class="circ">'+ic("moon",18)+'</span><div><b>'+h(KEEPER())+' is away until '+h(S.away.back?fmt(S.away.back):"further notice")+'</b><span>No outreach is expected until they are back.</span></div></div>';
   }else if(!has){
-    body='<div class="awaybox"><span class="circ">'+ic("check",18)+'</span><div><b>No check-in yet today</b><span>'+h(KEEPER())+' has not submitted today\'s numbers.</span></div></div>';
-  }else{
+    note='<div class="awaybox"><span class="circ">'+ic("check",18)+'</span><div><b>No check-in yet today</b><span>'+h(KEEPER())+' has not submitted today\'s numbers.</span></div></div>';
+  }
+  if(has||stale){
     var lrows=sv.leads.map(function(c){return '<div class="lrow"><b>'+h(c.name)+'</b><em>'+c.n+'</em></div>'}).join("");
     var rrows=sv.reach.map(function(c){
       var p=Math.min(100,Math.round(c.n/c.target*100));
@@ -203,6 +216,7 @@ function ceoPulse(){
      +'<div class="blk"><div class="bh"><b>Reached out to decision-makers</b><span class="r">'+chip+flagBtn("section","reach",openFlag("section","reach"))+'</span></div>'
      +'<div class="reachbody"><div class="gauge">'+gauge(pct)+'<div class="mid"><div class="big">'+rt+'<small>/'+tt+'</small></div><span>reached out</span></div></div><div class="chs" style="margin-top:0">'+rrows+'</div></div></div></div>';
   }
+  if(note)body=note+(stale?'<div class="stale">Showing the last update, from '+h(fmt(stale.day))+(stale.submitted_at?" at "+h(clock(stale.submitted_at)):"")+'</div>':"")+body;
   var out='<section class="card c12"><div class="cardhead"><div class="lbl"><i>'+ic("target",18)+'</i>Outreach today</div>'+((away||!has)?chip:"")+'</div>'+body+'</section>';
   var up=upcoming(),rows=up.slice(0,5).map(function(l){
     var n=diff(l.next),p=dp(l.next),cl=n<0?"late":(n===0?"today":""),f=openFlag("item",l.id);
@@ -256,6 +270,69 @@ function reqBanner(){
   var l=S.requests[0];
   if(l&&l.status==="declined"&&l.decided_at&&Date.now()-Date.parse(l.decided_at)<2*864e5)return '<div class="banner" style="background:var(--bad-soft)"><span class="ic" style="background:var(--bad)">'+ic("flag",18)+'</span><p><b>'+h(CEO())+' declined your last change request.</b> <span>'+h(diffReq(l).join(". "))+'.</span></p></div>';
   return "";
+}
+/* ---------- Performance ---------- */
+var PER=[["daily","Daily"],["weekly","Weekly"],["monthly","Monthly"],["yearly","Yearly"]];
+function ymd(d){return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
+function addDays(d,n){return new Date(d.getFullYear(),d.getMonth(),d.getDate()+n)}
+function nice(d){return DOW[d.getDay()].charAt(0)+DOW[d.getDay()].slice(1).toLowerCase()+" "+d.getDate()+" "+MON[d.getMonth()]}
+function buckets(kind){
+  var n=new Date(),t=new Date(n.getFullYear(),n.getMonth(),n.getDate()),b=[],i,s;
+  if(kind==="daily"){for(i=13;i>=0;i--){s=addDays(t,-i);b.push({from:s,to:s,label:DOW[s.getDay()].charAt(0)+" "+s.getDate(),full:nice(s)})}}
+  else if(kind==="weekly"){var mon=addDays(t,-((t.getDay()+6)%7));for(i=11;i>=0;i--){s=addDays(mon,-7*i);b.push({from:s,to:addDays(s,6),label:s.getDate()+" "+MON[s.getMonth()],full:"Week of "+nice(s)})}}
+  else if(kind==="monthly"){for(i=11;i>=0;i--){s=new Date(t.getFullYear(),t.getMonth()-i,1);b.push({from:s,to:new Date(s.getFullYear(),s.getMonth()+1,0),label:MON[s.getMonth()],full:MONL[s.getMonth()]+" "+s.getFullYear()})}}
+  else{for(i=2;i>=0;i--){var y=t.getFullYear()-i;b.push({from:new Date(y,0,1),to:new Date(y,11,31),label:""+y,full:""+y})}}
+  return b;
+}
+function agg(kind){
+  var hist=S.hist||[],first=hist.length?hist[hist.length-1].day:null,td=new Date(),t0=new Date(td.getFullYear(),td.getMonth(),td.getDate()),today=ymd(t0);
+  var hasToday=hist.some(function(r){return r.day===today}),b=buckets(kind);
+  b.forEach(function(x){
+    var f=ymd(x.from),t=ymd(x.to);x.done=0;x.target=0;x.leads=0;x.sub=0;x.away=0;x.added=0;x.conv=0;
+    hist.forEach(function(r){if(r.day<f||r.day>t)return;
+      if(r.payload){x.sub++;(r.payload.reach||[]).forEach(function(c){x.done+=c.n;x.target+=c.target});(r.payload.leads||[]).forEach(function(c){x.leads+=c.n})}
+      else if(r.status==="away")x.away++;
+    });
+    var st=first&&first>f?new Date(first+"T00:00:00"):x.from,en=x.to>t0?t0:x.to;
+    if(!hasToday&&ymd(en)===today)en=addDays(en,-1);
+    var days=first&&en>=st?Math.round((en-st)/864e5)+1:0;
+    x.expected=Math.max(0,days-x.away);x.missed=Math.max(0,x.expected-x.sub);
+    S.items.forEach(function(l){
+      if(l.created&&ymd(new Date(l.created))>=f&&ymd(new Date(l.created))<=t)x.added++;
+      if(l.stage==="Converted"&&l.updated&&ymd(new Date(l.updated))>=f&&ymd(new Date(l.updated))<=t)x.conv++;
+    });
+  });
+  return b;
+}
+function barChart(b,key,tkey,cls){
+  var mx=1;b.forEach(function(x){mx=Math.max(mx,x[key],tkey?x[tkey]:0)});
+  return '<div class="bars">'+b.map(function(x){
+    var hd=x[key]?Math.max(3,Math.round(x[key]/mx*100)):0,ht=tkey&&x[tkey]?Math.round(x[tkey]/mx*100):0;
+    var tip=x.full+": "+(tkey?x[key]+" of "+x[tkey]:x[key])+(x.sub?"":(x.away?" (away)":""));
+    return '<div class="bcol" title="'+h(tip)+'"><em class="val">'+(x[key]||"")+'</em><div class="bwrap">'+(ht?'<i class="bt" style="height:'+ht+'%"></i>':"")+'<i class="bd '+cls+'" style="height:'+hd+'%"></i></div><span class="lab">'+h(x.label)+'</span>'+(x.missed?'<u class="ms" title="Missed check-in"></u>':(x.away&&!x.sub?'<u class="aw" title="Away"></u>':'<u class="nn"></u>'))+'</div>';
+  }).join("")+'</div>';
+}
+function perfView(){
+  var kind=S.perf,b=agg(kind),T={done:0,target:0,leads:0,sub:0,expected:0,added:0,conv:0};
+  b.forEach(function(x){for(var k in T)T[k]+=x[k]});
+  var seg='<div class="seg" role="group" aria-label="Period">'+PER.map(function(p){return '<button data-act="perf" data-p="'+p[0]+'" class="'+(kind===p[0]?"on":"")+'">'+p[1]+'</button>'}).join("")+'</div>';
+  var span={daily:"last 14 days",weekly:"last 12 weeks",monthly:"last 12 months",yearly:"last 3 years"}[kind];
+  if(!S.hist.length)return titlebar("Performance",seg)+'<section class="card"><div class="empty">No check-ins yet. Numbers show up here after the first daily check-in.</div></section>';
+  var hit=T.target?Math.round(T.done/T.target*100):0,cons=T.expected?Math.round(T.sub/T.expected*100):100;
+  var tiles='<div class="ptiles">'
+   +'<div class="ptile"><span>Target hit</span><b>'+hit+'%</b><small>'+T.done+' of '+T.target+' reach-outs</small></div>'
+   +'<div class="ptile"><span>New leads found</span><b>'+T.leads+'</b><small>'+(T.sub?(T.leads/T.sub).toFixed(1):"0")+' per check-in</small></div>'
+   +'<div class="ptile"><span>Check-ins on time</span><b>'+cons+'%</b><small>'+T.sub+' of '+T.expected+' days'+(T.expected-T.sub>0?', '+(T.expected-T.sub)+' missed':"")+'</small></div>'
+   +'<div class="ptile"><span>Conversations</span><b>'+T.added+'</b><small>added, '+T.conv+' converted</small></div></div>';
+  var legend='<div class="legend"><span><i class="lg o"></i>Done</span><span><i class="lg t"></i>Target</span><span><i class="lg m"></i>Missed check-in</span></div>';
+  var ch={},order=[];
+  var f0=ymd(b[0].from),t0=ymd(b[b.length-1].to);
+  S.hist.forEach(function(r){if(!r.payload||r.day<f0||r.day>t0)return;(r.payload.reach||[]).forEach(function(c){if(!ch[c.id]){ch[c.id]={name:c.name,n:0,t:0};order.push(c.id)}ch[c.id].n+=c.n;ch[c.id].t+=c.target;ch[c.id].name=c.name})});
+  var rows=order.map(function(id){var c=ch[id],p=c.t?Math.min(100,Math.round(c.n/c.t*100)):0;return '<div class="ch"><b>'+h(c.name)+'</b><div class="bar"><i class="'+(c.n>=c.t?"full":"")+'" style="width:'+p+'%"></i></div><em>'+c.n+'/'+c.t+'</em></div>'}).join("");
+  return titlebar("Performance",seg)+'<p class="muted perfsub">How '+h(KEEPER())+' did, '+span+'.</p>'+tiles
+   +'<div class="grid"><section class="card c12"><div class="cardhead"><div class="lbl"><i>'+ic("target",18)+'</i>Reach-outs vs target</div>'+legend+'</div>'+barChart(b,"done","target","o")+'</section>'
+   +'<section class="card c7"><div class="cardhead"><div class="lbl"><i>'+ic("funnel",18)+'</i>New leads found</div></div>'+barChart(b,"leads",null,"b")+'</section>'
+   +'<section class="card c5"><div class="cardhead"><div class="lbl"><i>'+ic("chart",18)+'</i>By channel</div></div><div class="chs" style="margin-top:0">'+(rows||'<div class="empty">No data in this period.</div>')+'</div></section></div>';
 }
 /* ---------- Operator check-in ---------- */
 function stepper(g,id,f,v){
@@ -315,7 +392,7 @@ function render(){
   if(!S.role){el.innerHTML=loginView();var p=document.getElementById("pw");if(p){p.value=keepPw;if(!S.busy)p.focus()}return}
   if(S.error){el.innerHTML=header()+'<div class="card" style="margin-top:24px"><b>Something is not set up yet.</b><p class="muted">'+h(S.error)+'</p></div>';return}
   var body;
-  if(S.role==="ceo")body=S.view==="pulse"?ceoPulse():itemsView();else body=S.view==="today"?keeperToday():itemsView();
+  if(S.view==="perf")body=perfView();else if(S.role==="ceo")body=S.view==="pulse"?ceoPulse():itemsView();else body=S.view==="today"?keeperToday():itemsView();
   el.innerHTML=header()+body;
 }
 /* ---------- modals ---------- */
@@ -442,8 +519,9 @@ document.addEventListener("click",function(e){
   if(a==="close"){closeModal();return}
   if(a==="role"){S.loginRole=el.getAttribute("data-r");S.loginErr="";render();return}
   if(a==="login"){doLogin();return}
-  if(a==="signout"){sb.auth.signOut().then(function(){S.role=null;S.items=[];S.flags=[];S.loginErr="";render()});return}
-  if(a==="nav"){S.view=el.getAttribute("data-v");render();return}
+  if(a==="signout"){if(rt){sb.removeChannel(rt);rt=null}sb.auth.signOut().then(function(){S.role=null;S.items=[];S.flags=[];S.loginErr="";render()});return}
+  if(a==="nav"){S.view=el.getAttribute("data-v");render();if(S.view==="perf")guard(async function(){await loadHist();render()});return}
+  if(a==="perf"){S.perf=el.getAttribute("data-p");render();return}
   if(a==="filter"){S.filter=el.getAttribute("data-f");render();return}
   if(a==="step"){var g=el.getAttribute("data-g"),f=el.getAttribute("data-f"),c=S.today[g].filter(function(x){return x.id===id})[0];setVal(g,id,f,c[f]+(+el.getAttribute("data-d")));render();return}
   if(a==="targets"){S.editTargets=!S.editTargets;render();return}
