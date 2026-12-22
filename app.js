@@ -10,7 +10,7 @@ var STAGE_CLS={"Talking":"s-talk","Meeting set":"s-meet","Met":"s-met","Converte
 var ACTIONS=["Meeting","Call","Message","Get update","Follow up"];
 var AVC=["#F26A1B","#2F7BF5","#7A4DE0","#1E9E5A","#D6477A","#0F9BB0","#B7791F"];
 var S={role:null,view:"pulse",filter:"All",editTargets:false,booting:true,error:"",loginRole:"ceo",loginErr:"",busy:false,
-  cfg:{ceo_name:"CEO",keeper_name:"Operator",leads:[],reach:[]},items:[],flags:[],checkin:null,
+  cfg:{ceo_name:"CEO",keeper_name:"Operator",leads:[],reach:[]},items:[],flags:[],checkin:null,requests:[],
   today:{leads:[],reach:[]},saved:null,away:{on:false,back:"",note:""},submittedAt:null,_ed:null};
 try{var lr=localStorage.getItem("kl_role");if(lr==="ceo"||lr==="keeper")S.loginRole=lr}catch(e){}
 var KEEPER=function(){return S.cfg.keeper_name||"Operator"},CEO=function(){return S.cfg.ceo_name||"CEO"};
@@ -44,7 +44,8 @@ var IC={
  funnel:'<path d="M4 5h16l-6 8v5l-4 2v-7z"/>',
  eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
  moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
- out:'<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 8l4 4-4 4M19 12H9"/>'
+ out:'<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 8l4 4-4 4M19 12H9"/>',
+ x:'<path d="M6 6l12 12M18 6 6 18"/>'
 };
 function ic(n,s,w){s=s||18;return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(w||1.8)+'" stroke-linecap="round" stroke-linejoin="round">'+IC[n]+'</svg>'}
 function item(id){return S.items.filter(function(l){return l.id===id})[0]}
@@ -62,11 +63,28 @@ function blank(){
   return {leads:S.cfg.leads.map(function(c){return {id:c.id,name:c.name,n:0}}),
           reach:S.cfg.reach.map(function(c){return {id:c.id,name:c.name,sub:c.sub||"",target:c.target,n:0}})};
 }
+function shape(p){
+  var pl=(p&&p.leads)||[],pr=(p&&p.reach)||[];
+  return {leads:S.cfg.leads.map(function(c){var o=pl.filter(function(x){return x.id===c.id})[0];return {id:c.id,name:c.name,n:o?o.n:0}}),
+          reach:S.cfg.reach.map(function(c){var o=pr.filter(function(x){return x.id===c.id})[0];return {id:c.id,name:c.name,sub:c.sub||"",target:c.target,n:o?o.n:0}})};
+}
+function pendingReq(){return S.requests.filter(function(r){return r.status==="pending"})[0]}
+function diffReq(r){
+  var o=[],c=S.cfg;
+  function by(a){var m={};a.forEach(function(x){m[x.id]=x});return m}
+  var or=by(c.reach),nr=by(r.reach),ol=by(c.leads),nl=by(r.leads);
+  r.reach.forEach(function(x){var p=or[x.id];if(!p)o.push("Add "+x.name+" to reach-outs ("+x.target+" a day)");else{if(p.name!==x.name)o.push("Rename "+p.name+" to "+x.name);if(p.target!==x.target)o.push(x.name+" target "+p.target+" to "+x.target)}});
+  c.reach.forEach(function(p){if(!nr[p.id])o.push("Remove "+p.name+" from reach-outs")});
+  r.leads.forEach(function(x){var p=ol[x.id];if(!p)o.push("Add "+x.name+" to new leads");else if(p.name!==x.name)o.push("Rename "+p.name+" to "+x.name)});
+  c.leads.forEach(function(p){if(!nl[p.id])o.push("Remove "+p.name+" from new leads")});
+  return o;
+}
 function status(){
   var items=[];
   overdue().forEach(function(l){var n=Math.abs(diff(l.next));items.push({txt:l.name+": update overdue by "+n+(n===1?" day":" days"),cls:"c-bad"})});
   var of=openFlags();
   if(of.length)items.push({txt:of.length+(of.length===1?" flag":" flags")+" open, waiting on "+KEEPER(),cls:"c-gray"});
+  if(S.role==="ceo"&&pendingReq())items.push({txt:"1 change waiting for your approval",cls:"c-warn"});
   var n=items.length;
   return {items:items,head:n===0?"Everything is on track":(n===1?"1 thing to look at":n+" things to look at"),n:n};
 }
@@ -93,13 +111,14 @@ async function loadAll(keepDraft){
     sb.from("config").select("*").eq("id",1).single(),
     sb.from("items").select("*").order("id"),
     sb.from("flags").select("*").order("id"),
-    sb.from("checkins").select("*").eq("day",d).maybeSingle()
+    sb.from("checkins").select("*").eq("day",d).maybeSingle(),
+    sb.from("change_requests").select("*").order("id",{ascending:false}).limit(5)
   ]);
   for(var i=0;i<res.length;i++){if(res[i].error)throw res[i].error}
-  S.cfg=res[0].data;S.items=res[1].data.map(mapItem);S.flags=res[2].data.map(mapFlag);S.checkin=res[3].data;
+  S.cfg=res[0].data;S.items=res[1].data.map(mapItem);S.flags=res[2].data.map(mapFlag);S.checkin=res[3].data;S.requests=res[4].data||[];
   var c=S.checkin;
   S.away=c&&c.status==="away"?{on:true,back:c.back_on||"",note:c.away_note||""}:{on:false,back:"",note:""};
-  S.saved=c&&c.payload?c.payload:null;
+  S.saved=c&&c.payload?shape(c.payload):null;
   S.submittedAt=c&&c.submitted_at?c.submitted_at:null;
   if(!(keepDraft&&wasDirty))S.today=clone(S.saved||blank());
 }
@@ -199,7 +218,7 @@ function ceoPulse(){
    +STAGES.map(function(s){return '<div><div class="big">'+cnt[s]+'</div><span>'+s+'</span></div>'}).join("")+'</div>'
    +'<div class="pbar">'+STAGES.map(function(s){return '<i style="flex:'+Math.max(cnt[s],.0001)+';background:'+cols[s]+';opacity:'+(cnt[s]?1:.15)+'"></i>'}).join("")+'</div></section>';
   return titlebar("Pulse",'<span class="pill plain">'+ic("eye",16)+'&nbsp;Read-only. You can raise flags.</span>')
-   +'<div class="grid">'+hero+out+coming+pipe+'</div>';
+   +'<div class="grid">'+reqCard()+hero+out+coming+pipe+'</div>';
 }
 /* ---------- Important (both) ---------- */
 function itemsView(){
@@ -223,6 +242,21 @@ function itemsView(){
    +'<section class="card imp '+(ceo?"ro":"")+'"><div class="cardhead"><div class="lbl"><i>'+ic("star",18)+'</i>'+(ceo?"Conversations that matter":"Meetings, DMs and updates to track")+'</div></div>'+filt
    +'<div class="tbl"><div class="th"><span>Person</span><span>Stage</span><span>Next step</span><span>Comment</span><span></span></div>'+(rows||'<div class="empty">'+(S.items.length?"Nothing in this filter.":empty)+'</div>')+'</div></section>';
 }
+function reqCard(){
+  var p=pendingReq();if(!p)return "";
+  var d=diffReq(p),t=new Date(p.created_at);
+  var li=d.length?d.map(function(x){return '<li>'+h(x)+'</li>'}).join(""):'<li>No visible change</li>';
+  return '<section class="card c12 req"><div class="reqhead"><div class="lbl"><i>'+ic("flag",18)+'</i>Needs your approval</div><span class="muted" style="font-size:13px">Asked by '+h(KEEPER())+' on '+h(DOWL[t.getDay()].slice(0,3)+" "+t.getDate()+" "+MON[t.getMonth()]+", "+clock(p.created_at))+'</span></div>'
+   +'<ul class="reqlist">'+li+'</ul>'+(p.note?'<p class="reqnote">"'+h(p.note)+'"</p>':"")
+   +'<div class="reqacts"><button class="btn ghost" data-act="req-no" data-id="'+p.id+'">Decline</button><button class="btn accent" data-act="req-yes" data-id="'+p.id+'">'+ic("check",17,2.2)+'Approve and make live</button></div></section>';
+}
+function reqBanner(){
+  var p=pendingReq();
+  if(p)return '<div class="banner" style="background:var(--tile)"><span class="ic" style="background:#8b8b90">'+ic("cal",18)+'</span><p><b>Your change is waiting for '+h(CEO())+' to approve.</b> <span>'+h(diffReq(p).join(". "))+'.</span></p></div>';
+  var l=S.requests[0];
+  if(l&&l.status==="declined"&&l.decided_at&&Date.now()-Date.parse(l.decided_at)<2*864e5)return '<div class="banner" style="background:var(--bad-soft)"><span class="ic" style="background:var(--bad)">'+ic("flag",18)+'</span><p><b>'+h(CEO())+' declined your last change request.</b> <span>'+h(diffReq(l).join(". "))+'.</span></p></div>';
+  return "";
+}
 /* ---------- Operator check-in ---------- */
 function stepper(g,id,f,v){
   return '<div class="step"><button data-act="step" data-g="'+g+'" data-id="'+h(id)+'" data-f="'+f+'" data-d="-1" aria-label="Decrease">&minus;</button>'
@@ -234,6 +268,7 @@ function keeperToday(){
     return '<div class="banner"><span class="ic">'+ic("flag",18)+'</span><p><b>'+h(CEO())+' flagged '+h(f.title)+'.</b> <span>'+h(f.note||"No note added.")+'</span></p>'
      +'<button class="btn small" data-act="resolve" data-id="'+f.id+'">'+ic("check",15,2.2)+'Mark as handled</button></div>';
   }).join("");
+  banners=reqBanner()+banners;
   if(away)banners='<div class="banner" style="background:var(--tile)"><span class="ic" style="background:#8b8b90">'+ic("moon",18)+'</span><p><b>You are marked away'+(S.away.back?' until '+h(fmt(S.away.back)):"")+'.</b> <span>'+h(CEO())+' can see this, and no check-in is expected.</span></p><button class="btn small" data-act="back">I am back</button></div>'+banners;
   var lrows=S.today.leads.map(function(c){
     return '<div class="tr gl"><div class="chn"><b>'+h(c.name)+'</b></div><div data-l="Found today">'+stepper("leads",c.id,"n",c.n)+'</div></div>';
@@ -247,8 +282,8 @@ function keeperToday(){
   var state=(!dirty&&has&&S.submittedAt)?'<span class="chip c-good">Submitted today at '+h(clock(S.submittedAt))+'</span>':'<span class="chip c-warn">Not submitted yet</span>';
   var chk='<section class="card chk c8" '+(away?'inert style="opacity:.45"':"")+'><div class="cardhead"><div class="lbl"><i>'+ic("check",18)+'</i>Daily check-in</div><span style="display:flex;gap:8px;align-items:center"><span class="muted" style="font-size:13px">Required every day</span>'+state+'</span></div>'
    +'<div class="sec"><div class="sech"><b>New leads found</b><span>Potential clients. No target, just count them.</span></div><div class="th gl"><span>Platform</span><span>Found today</span></div>'+lrows+'</div>'
-   +'<div class="sec"><div class="sech"><b>Reached out</b><span>To decision-makers. Targets are yours to set.</span></div><div class="th gr"><span>Channel</span><span>Target</span><span>Reached out</span><span></span></div>'+rrows+'</div>'
-   +'<div class="foot"><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost small" data-act="targets">'+ic("target",15)+(S.editTargets?"Done editing targets":"Edit targets")+'</button><button class="btn ghost small" data-act="away">'+ic("moon",15)+'I am away</button></span>'
+   +'<div class="sec"><div class="sech"><b>Reached out</b><span>To decision-makers. Targets change only with approval.</span></div><div class="th gr"><span>Channel</span><span>Target</span><span>Reached out</span><span></span></div>'+rrows+'</div>'
+   +'<div class="foot"><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost small" data-act="req">'+ic("target",15)+'Request a change</button><button class="btn ghost small" data-act="away">'+ic("moon",15)+'I am away</button></span>'
    +'<button class="btn accent" data-act="save">'+ic("check",17,2.2)+'Submit today\'s check-in</button></div></section>';
   var todo=od.length?od.map(function(l){return '<div class="it"><div class="who"><b>'+h(l.name)+'</b><span style="color:var(--bad)">'+h(l.action)+', '+h(when(l.next))+'</span></div><button class="btn ghost small" data-act="item-edit" data-id="'+l.id+'">Update</button></div>'}).join(""):'<div class="empty">Nothing is overdue.</div>';
   var rt=sum(sv.reach,"n"),tt=sum(sv.reach,"target");
@@ -343,6 +378,39 @@ function awayModal(){
    +'<div class="fld"><label for="anote">Reason (optional)</label><input id="anote" placeholder="For example: sick day, travelling"></div>'
    +'<div class="macts"><button class="btn ghost" data-act="close">Cancel</button><button class="btn accent" data-act="away-ok">'+ic("moon",16)+'Mark me away</button></div>');
 }
+function slug(s){return (s||"x").toLowerCase().replace(/[^a-z0-9]+/g,"").slice(0,8)||"x"}
+function readReq(){
+  var q=S._req;
+  [].forEach.call(document.querySelectorAll("[data-rq]"),function(i){
+    var g=i.getAttribute("data-g"),n=+i.getAttribute("data-i"),f=i.getAttribute("data-f");
+    if(q[g][n])q[g][n][f]=f==="target"?Math.max(1,Math.min(999,parseInt(i.value,10)||1)):i.value;
+  });
+  var nt=document.getElementById("rnote");if(nt)q.note=nt.value;
+}
+function reqRows(g,showT){
+  return S._req[g].map(function(x,i){
+    return '<div class="rrow"><input data-rq data-g="'+g+'" data-i="'+i+'" data-f="name" value="'+h(x.name)+'" aria-label="Name" placeholder="Name">'
+     +(showT?'<input data-rq class="rnum" inputmode="numeric" data-g="'+g+'" data-i="'+i+'" data-f="target" value="'+x.target+'" aria-label="Target a day"><span class="muted rt">a day</span>':'')
+     +'<button class="circ" data-act="rq-del" data-g="'+g+'" data-i="'+i+'" aria-label="Remove">'+ic("x",16)+'</button></div>';
+  }).join("");
+}
+function reqModal(){
+  modal('<h3>Request a change</h3><p class="sub">'+h(CEO())+' approves it first. Until then nothing changes.</p>'
+   +'<div class="fld"><label>Reached out channels and daily target</label><div class="rrows">'+reqRows("reach",true)+'</div><div><button class="btn ghost small" data-act="rq-add" data-g="reach">'+ic("plus",15,2.2)+'Add channel</button></div></div>'
+   +'<div class="fld"><label>New leads platforms</label><div class="rrows">'+reqRows("leads",false)+'</div><div><button class="btn ghost small" data-act="rq-add" data-g="leads">'+ic("plus",15,2.2)+'Add platform</button></div></div>'
+   +'<div class="fld"><label for="rnote">Why? (optional)</label><input id="rnote" value="'+h(S._req.note||"")+'" placeholder="For example: this channel is not working for us"></div>'
+   +'<div class="macts"><button class="btn ghost" data-act="close">Cancel</button><button class="btn accent" data-act="rq-send">Send for approval</button></div>');
+}
+async function sendReq(){
+  readReq();var q=S._req,st=Date.now()%100000;
+  var reach=q.reach.filter(function(x){return x.name.trim()}).map(function(x,i){return {id:x.id||(slug(x.name)+st+i),name:x.name.trim(),sub:x.sub||"",target:x.target}});
+  var leads=q.leads.filter(function(x){return x.name.trim()}).map(function(x,i){return {id:x.id||(slug(x.name)+st+i),name:x.name.trim()}});
+  if(!reach.length||!leads.length){toast("Keep at least one channel and one platform.");return}
+  if(!diffReq({reach:reach,leads:leads}).length){toast("Nothing changed.");return}
+  var r=await sb.from("change_requests").insert({leads:leads,reach:reach,note:(q.note||"").trim()});
+  if(r.error)throw r.error;
+  closeModal();await loadAll(true);render();toast("Sent. "+CEO()+" has to approve it.");
+}
 /* ---------- actions ---------- */
 function setVal(g,id,f,v){
   var c=S.today[g].filter(function(x){return x.id===id})[0];if(!c)return;
@@ -352,10 +420,7 @@ async function submitCheckin(){
   var now=new Date().toISOString(),payload=clone(S.today);
   var r=await sb.from("checkins").upsert({day:todayISO(),status:"submitted",payload:payload,submitted_at:now,back_on:null,away_note:null},{onConflict:"day"});
   if(r.error)throw r.error;
-  var reachCfg=payload.reach.map(function(c){return {id:c.id,name:c.name,sub:c.sub||"",target:c.target}});
-  var r2=await sb.from("config").update({reach:reachCfg}).eq("id",1);
-  if(r2.error)throw r2.error;
-  S.cfg.reach=reachCfg;S.saved=payload;S.submittedAt=now;S.editTargets=false;
+  S.saved=payload;S.submittedAt=now;
   render();toast("Submitted. "+CEO()+" sees it right away.");
 }
 async function goAway(back,note){
@@ -391,6 +456,11 @@ document.addEventListener("click",function(e){
   if(a==="quick"){document.getElementById("fnote").value=el.getAttribute("data-t");return}
   if(a==="flag-send"){guard(sendFlag);return}
   if(a==="resolve"){guard(async function(){var r=await sb.from("flags").update({open:false}).eq("id",+id);if(r.error)throw r.error;S.flags.filter(function(x){return x.id===+id})[0].open=false;render();toast("Marked as handled. "+CEO()+" sees the flag cleared.")});return}
+  if(a==="req"){S._req={reach:clone(S.cfg.reach),leads:clone(S.cfg.leads),note:""};reqModal();return}
+  if(a==="rq-add"){readReq();var g2=el.getAttribute("data-g");S._req[g2].push(g2==="reach"?{id:"",name:"",sub:"",target:5}:{id:"",name:""});reqModal();return}
+  if(a==="rq-del"){readReq();S._req[el.getAttribute("data-g")].splice(+el.getAttribute("data-i"),1);reqModal();return}
+  if(a==="rq-send"){guard(sendReq);return}
+  if(a==="req-yes"||a==="req-no"){var ok=a==="req-yes";guard(async function(){var rr=await sb.rpc("decide_change",{req_id:+id,approve:ok});if(rr.error)throw rr.error;await loadAll(true);render();toast(ok?"Approved. It is live now.":"Declined.")});return}
   if(a==="item-edit"){itemModal(+id);return}
   if(a==="item-add"){itemModal(0);return}
   if(a==="pick"){S._ed[el.getAttribute("data-g")]=el.getAttribute("data-v");[].forEach.call(el.parentNode.querySelectorAll("button"),function(b){b.classList.toggle("on",b===el)});return}
