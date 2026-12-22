@@ -318,3 +318,29 @@ body{background:var(--frame)}
 .calbtn:hover{background:var(--accent-soft);color:var(--accent)}
 .calopts{display:flex;flex-direction:column;gap:10px;margin:6px 0 4px}
 .calopts .btn{justify-content:center;text-decoration:none}
+/* v5: equal tabs, comments */
+.nav{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
+.nav button{justify-content:center;white-space:nowrap}
+.cmtbtn{position:relative;display:inline-flex;align-items:center;gap:5px;min-width:38px;height:38px;padding:0 11px;border-radius:999px;background:var(--tile);color:#55555a;font-size:13px;font-weight:600;justify-content:center;flex:none}
+.cmtbtn:hover{background:var(--accent-soft);color:var(--accent)}
+.cmtbtn b{font-weight:600}
+.cmtbtn.has{background:var(--accent-soft);color:var(--accent)}
+.udot{position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px #fff}
+.lastc{margin-top:6px;font-size:13px;color:#77777c;line-height:1.35}
+.lastc b{font-weight:600;color:#55555a}
+.thread{display:flex;flex-direction:column;gap:12px;max-height:min(46vh,340px);overflow:auto;padding:4px 2px 8px;margin-bottom:12px}
+.thempty{color:#77777c;text-align:center;padding:24px 12px;font-size:14px}
+.msg{max-width:86%;display:flex;flex-direction:column;gap:4px}
+.msg .who{font-size:12px;color:#77777c}
+.msg p{margin:0;padding:10px 14px;border-radius:18px;font-size:15px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.them{align-self:flex-start}
+.msg.them p{background:var(--tile);border-bottom-left-radius:6px}
+.msg.me{align-self:flex-end;align-items:flex-end}
+.msg.me p{background:#141414;color:#fff;border-bottom-right-radius:6px}
+.compose{display:flex;gap:10px;align-items:flex-end}
+.compose textarea{flex:1;min-height:48px;max-height:120px;resize:vertical}
+.compose .btn{flex:none}
+@media (max-width:560px){.nav button{flex:none}.compose{flex-direction:column;align-items:stretch}}
+@media (min-width:1001px){.imp .th,.imp .tr{grid-template-columns:minmax(0,1.2fr) 140px 220px minmax(0,1.4fr) 214px}}
+.imp .rowact{align-items:center;flex-wrap:nowrap}
+@media (max-width:700px){.imp .tr,.imp.ro .tr{grid-template-columns:1fr!important;grid-template-areas:"w" "s" "n" "c" "a"!important}.imp .rowact{justify-content:flex-start;margin-top:2px}}
