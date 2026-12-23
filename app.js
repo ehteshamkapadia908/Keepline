@@ -80,7 +80,7 @@ function ini(n){return n.split(/\s+/).map(function(w){return w[0]}).slice(0,2).j
 function avc(n){var t=0;for(var i=0;i<n.length;i++)t+=n.charCodeAt(i);return AVC[t%AVC.length]}
 function av(n,cls){return '<span class="av '+(cls||"")+'" style="background:'+avc(n)+'">'+h(ini(n))+'</span>'}
 function clone(o){return JSON.parse(JSON.stringify(o))}
-var IC={info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6" fill="currentColor"/>',
+var IC={grid:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18"/>',sync:'<path d="M20 11a8 8 0 0 0-14.5-4M4 4v4h4M4 13a8 8 0 0 0 14.5 4M20 20v-4h-4"/>',left:'<path d="M15 6l-6 6 6 6"/>',right:'<path d="M9 6l6 6-6 6"/>',ext:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6" fill="currentColor"/>',
  pulse:'<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
  star:'<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9 6.8 19.7l1-5.9L3.5 9.7l5.9-.8z"/>',
  check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
@@ -188,6 +188,7 @@ async function loadAll(keepDraft){
   S.submittedAt=c&&c.submitted_at?c.submitted_at:null;
   if(!(keepDraft&&wasDirty))S.today=clone(S.saved||blank());
   if(S.view==="perf")await loadHist();
+  if(!S._setLoaded){S._setLoaded=1;await loadSheetSetting()}
 }
 async function loadHist(){
   var r=await sb.from("checkins").select("day,status,payload,submitted_at").order("day",{ascending:false}).limit(800);
@@ -244,8 +245,69 @@ function header(){
    +'<div class="right"><div class="user"><span class="av" style="background:'+(ceo?"#F26A1B":"#2F7BF5")+'">'+h(ini(nm))+'</span><div><b>'+h(nm)+'</b>'+(nm===(ceo?"CEO":"Operator")?'':'<small>'+(ceo?"CEO":"Operator")+'</small>')+'</div></div>'
    +'<button class="circ signout" data-act="signout" aria-label="Sign out" title="Sign out">'+ic("out",17)+'</button></div></div>';
 }
+
+/* ---------- calendar + sheet ---------- */
+var FIXED=[{t:"Mashreq Bank team",s:"11:30",e:"12:00",d:[1,2,3,4,5]},{t:"Mashreq Bank team",s:"17:00",e:"18:00",d:[1,2,3,4,5]}];
+var MONF=["January","February","March","April","May","June","July","August","September","October","November","December"];
+function tmin(x){return x&&/^\d\d:\d\d/.test(x)?(+x.slice(0,2))*60+(+x.slice(3,5)):-1}
+function t12(x){if(tmin(x)<0)return "";var hh=+x.slice(0,2),m=x.slice(3,5),ap=hh>=12?"pm":"am";hh=hh%12||12;return hh+":"+m+" "+ap}
+function dayEvents(iso){
+  var dow=new Date(iso+"T00:00:00").getDay(),ev=[];
+  FIXED.forEach(function(f){if(f.d.indexOf(dow)>-1)ev.push({t:f.t,s:f.s,e:f.e,k:"fixed",m:tmin(f.e)-tmin(f.s)})});
+  S.items.forEach(function(l){if(open_(l)&&l.next===iso)ev.push({t:l.name+(l.company?" \u00b7 "+l.company:""),s:l.time||"",e:"",k:"item",a:l.action||"Next step",m:30})});
+  (S.gcal||[]).forEach(function(g){if(g.day===iso)ev.push({t:g.title,s:g.s||"",e:g.e||"",k:"google",m:(tmin(g.e)>=0&&tmin(g.s)>=0)?tmin(g.e)-tmin(g.s):30})});
+  ev.sort(function(a,b){return (tmin(a.s)<0?9999:tmin(a.s))-(tmin(b.s)<0?9999:tmin(b.s))});
+  return ev;
+}
+function busyLevel(ev){var m=0;ev.forEach(function(x){m+=x.m||30});return m>=240?3:(m>=120?2:(m>0?1:0))}
+function calHTML(){
+  var cm=S.calM||(S.calM={y:new Date().getFullYear(),m:new Date().getMonth()}),td=todayISO();
+  var first=new Date(cm.y,cm.m,1),lead=(first.getDay()+6)%7,dim=new Date(cm.y,cm.m+1,0).getDate(),cells="";
+  for(var i=0;i<lead;i++)cells+='<i class="cd off"></i>';
+  for(var d=1;d<=dim;d++){
+    var iso=cm.y+"-"+pad(cm.m+1)+"-"+pad(d),ev=dayEvents(iso),lv=busyLevel(ev),sel=(S.calSel||td)===iso;
+    cells+='<button class="cd l'+lv+(iso===td?" today":"")+(sel?" sel":"")+'" data-act="cal-day" data-d="'+iso+'"><b>'+d+'</b>'+(ev.length?'<span>'+ev.length+'</span>':'')+'</button>';
+  }
+  var si=S.calSel||td,ev=dayEvents(si),ag=ev.length?ev.map(function(x){
+    return '<div class="ev '+x.k+'"><span class="et">'+(x.s?h(t12(x.s))+(x.e?" \u2013 "+h(t12(x.e)):""):"All day")+'</span><div><b>'+h(x.t)+'</b>'+(x.a?'<small>'+h(x.a)+'</small>':(x.k==="google"?'<small>Google Calendar</small>':'<small>Fixed meeting</small>'))+'</div></div>'}).join(""):'<div class="muted" style="padding:10px 0">Nothing scheduled.</div>';
+  var syncTxt=S.gcalAt?"Synced "+clock(S.gcalAt):"Not synced";
+  return '<div class="calwrap"><div class="calhead"><h3>'+MONF[cm.m]+' '+cm.y+'</h3><div class="calnav"><button class="circ" data-act="cal-prev" aria-label="Previous month">'+ic("left",17)+'</button><button class="btn ghost small" data-act="cal-today">Today</button><button class="circ" data-act="cal-next" aria-label="Next month">'+ic("right",17)+'</button></div></div>'
+   +'<div class="calgrid"><em>Mon</em><em>Tue</em><em>Wed</em><em>Thu</em><em>Fri</em><em>Sat</em><em>Sun</em>'+cells+'</div>'
+   +'<div class="callegend"><span><i class="l1"></i>Light</span><span><i class="l2"></i>Busy</span><span><i class="l3"></i>Packed</span></div>'
+   +'<div class="agenda"><div class="agh">'+h(fmt(si))+'</div>'+ag+'</div>'
+   +'<div class="macts calacts"><span class="muted" style="font-size:13px;margin-right:auto">'+syncTxt+info("Sync fetches events from Google Calendar. Until Google is connected it shows Keepline items and fixed meetings only.")+'</span>'
+   +'<button class="btn ghost" data-act="cal-sync">'+ic("sync",16)+'Sync</button><a class="btn accent" href="https://calendar.google.com/calendar/u/0/r" target="_blank" rel="noopener">'+ic("ext",16)+'Google Calendar</a><button class="btn ghost" data-act="close">Close</button></div></div>';
+}
+function openCal(){modal(calHTML())}
+/* sheet */
+function sheetId(u){var m=/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/.exec(u||"");return m?m[1]:""}
+function sheetBar(){
+  var u=S.sheet&&S.sheet.url;
+  if(!u)return '<button class="btn ghost small" data-act="sheet-link">'+ic("grid",15)+'Link Google Sheet</button>';
+  return '<a class="btn ghost small" href="'+h(u)+'" target="_blank" rel="noopener">'+ic("ext",15)+'Open sheet</a><button class="btn ghost small" data-act="sheet-sync">'+ic("sync",15)+'Sync'+(S.sheet.at?'<span class="muted" style="margin-left:6px;font-weight:400">'+h(clock(S.sheet.at))+'</span>':'')+'</button>';
+}
+function parseCSV(t){var r=[],row=[],c="",q=false;for(var i=0;i<t.length;i++){var ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}else if(ch==='"')q=true;else if(ch===","){row.push(c);c=""}else if(ch==="\n"||ch==="\r"){if(ch==="\r"&&t[i+1]==="\n")i++;row.push(c);r.push(row);row=[];c=""}else c+=ch}if(c!==""||row.length){row.push(c);r.push(row)}return r}
+function sheetModal(){
+  var sh=S.sheet||{},rows=sh.rows||[];
+  var tbl=rows.length?'<div class="sheetscroll"><table class="sheet"><thead><tr>'+rows[0].map(function(c){return '<th>'+h(c)+'</th>'}).join("")+'</tr></thead><tbody>'+rows.slice(1,201).map(function(r){return '<tr>'+r.map(function(c){return '<td>'+h(c)+'</td>'}).join("")+'</tr>'}).join("")+'</tbody></table></div>':'<div class="muted" style="padding:14px 0">The sheet is empty.</div>';
+  modal('<div class="calwrap"><h3>Sheet preview</h3><p class="sub">'+(sh.at?'Synced '+h(clock(sh.at))+' \u00b7 ':'')+(rows.length?(rows.length-1)+' rows':'')+'</p>'+tbl
+   +'<div class="macts"><button class="btn ghost" data-act="sheet-link">Change link</button><button class="btn ghost" data-act="sheet-sync">'+ic("sync",16)+'Sync again</button><a class="btn accent" href="'+h(sh.url||"#")+'" target="_blank" rel="noopener">'+ic("ext",16)+'Open in Google Sheets</a><button class="btn ghost" data-act="close">Close</button></div></div>');
+}
+function saveSheet(){try{localStorage.setItem("kl_sheet",JSON.stringify({url:S.sheet&&S.sheet.url||""}))}catch(e){}
+  if(sb&&S.role)sb.from("settings").upsert({key:"sheet",value:{url:S.sheet&&S.sheet.url||""}}).then(function(){},function(){})}
+async function loadSheetSetting(){
+  try{var l=JSON.parse(localStorage.getItem("kl_sheet")||"null");if(l&&l.url&&!S.sheet)S.sheet={url:l.url}}catch(e){}
+  try{var r=await sb.from("settings").select("value").eq("key","sheet").maybeSingle();if(r.data&&r.data.value&&r.data.value.url){S.sheet=Object.assign({},S.sheet||{},{url:r.data.value.url})}}catch(e){}
+}
+async function syncSheet(){
+  var id=sheetId(S.sheet&&S.sheet.url);if(!id)throw new Error("Paste a valid Google Sheet link first.");
+  var r=await fetch("https://docs.google.com/spreadsheets/d/"+id+"/gviz/tq?tqx=out:csv");
+  if(!r.ok)throw new Error("Could not read the sheet. Set sharing to Anyone with the link: Viewer.");
+  var t=await r.text();if(/^\s*<(!doctype|html)/i.test(t))throw new Error("Could not read the sheet. Set sharing to Anyone with the link: Viewer.");
+  S.sheet.rows=parseCSV(t);S.sheet.at=new Date().toISOString();sheetModal();
+}
 function titlebar(t,extra){
-  return '<div class="titlebar"><h1>'+t+'</h1><div class="tools">'+(extra||"")+'<span class="pill"><span class="dot">'+ic("cal",17)+'</span>'+h(longToday())+'</span></div></div>';
+  return '<div class="titlebar"><h1>'+t+'</h1><div class="tools">'+(extra||"")+'<button class="tcal" data-act="cal-open">'+ic("cal",17)+'Calendar</button><span class="pill"><span class="dot">'+ic("cal",17)+'</span>'+h(longToday())+'</span></div></div>';
 }
 /* ---------- CEO ---------- */
 function ceoPulse(){
@@ -318,8 +380,8 @@ function itemsView(){
   var add='<button class="btn accent" data-act="item-add">'+ic("plus",17,2.2)+'Add important item</button>';
   var empty=ceo?'Nothing here yet. Tap "Add important item" for a person or meeting that matters.':'Nothing here yet. Tap "Add important item" for a meeting, a DM to send or an update to ask for.';
   return titlebar("Important",add)
-   +'<section class="card imp"><div class="cardhead"><div class="lbl"><i>'+ic("star",18)+'</i>'+(ceo?"Conversations that matter":"Meetings, DMs and updates to track")+'</div></div>'+filt
-   +'<div class="tbl"><div class="th"><span>Person</span><span>Stage</span><span>Next step</span><span>Comment</span><span></span></div>'+(rows||'<div class="empty">'+(S.items.length?"Nothing in this filter.":empty)+'</div>')+'</div></section>';
+    +'<section class="card imp"><div class="cardhead"><div class="lbl"><i>'+ic("star",18)+'</i>'+(ceo?"Conversations that matter":"Meetings, DMs and updates to track")+'</div><div class="sheetbar">'+sheetBar()+'</div></div>'+filt
+  +'<div class="tbl"><div class="th"><span>Person</span><span>Stage</span><span>Next step</span><span>Comment</span><span></span></div>'+(rows||'<div class="empty">'+(S.items.length?"Nothing in this filter.":empty)+'</div>')+'</div></section>';
 }
 function reqCard(){
   var p=pendingReq();if(!p)return "";
@@ -670,7 +732,15 @@ document.addEventListener("click",function(e){
      +'<div class="calopts"><a class="btn accent" href="'+h(gcalUrl(cl))+'" target="_blank" rel="noopener">'+ic("cal",17)+'Google Calendar</a>'
      +'<a class="btn ghost" href="'+icsUrl(cl)+'" download="keepline-event.ics">'+ic("arrow",16)+'Apple or Outlook (.ics)</a></div>'
      +'<div class="macts"><button class="btn ghost" data-act="close">Close</button></div>');return}
-  if(a==="close"){closeModal();return}
+   if(a==="cal-open"){openCal();return}
+  if(a==="cal-prev"||a==="cal-next"){var cm0=S.calM||(S.calM={y:new Date().getFullYear(),m:new Date().getMonth()});cm0.m+=(a==="cal-next"?1:-1);if(cm0.m<0){cm0.m=11;cm0.y--}if(cm0.m>11){cm0.m=0;cm0.y++}openCal();return}
+  if(a==="cal-today"){S.calM=null;S.calSel=todayISO();openCal();return}
+  if(a==="cal-day"){S.calSel=el.getAttribute("data-d");openCal();return}
+  if(a==="cal-sync"){toast("Google Calendar is not connected yet. Showing Keepline items and fixed meetings.");return}
+  if(a==="sheet-link"){modal('<h3>Link Google Sheet</h3><p class="sub">Paste the sheet link. Set sharing to Anyone with the link, Viewer, so Keepline can read it.</p><div class="fld"><input id="sheeturl" type="url" placeholder="https://docs.google.com/spreadsheets/d/..." value="'+h(S.sheet&&S.sheet.url||"")+'"></div><div class="macts"><button class="btn ghost" data-act="close">Cancel</button><button class="btn accent" data-act="sheet-save">Save and sync</button></div>');return}
+  if(a==="sheet-save"){var su=(document.getElementById("sheeturl").value||"").trim();if(!sheetId(su)){toast("That does not look like a Google Sheet link.");return}S.sheet={url:su};saveSheet();guard(syncSheet);render();return}
+  if(a==="sheet-sync"){if(!S.sheet||!S.sheet.url){return}guard(async function(){await syncSheet();render()});return}
+ if(a==="close"){closeModal();return}
   if(a==="role"){S.loginRole=el.getAttribute("data-r");S.loginErr="";render();return}
   if(a==="login"){doLogin();return}
   if(a==="signout"){if(rt){sb.removeChannel(rt);rt=null}sb.auth.signOut().then(function(){S.role=null;S.items=[];S.flags=[];S.loginErr="";render()});return}
