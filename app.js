@@ -677,7 +677,7 @@ document.addEventListener("click",function(e){
   if(a==="nav"){S.view=el.getAttribute("data-v");render();if(S.view==="perf")guard(async function(){await loadHist();render()});return}
   if(a==="perf"){S.perf=el.getAttribute("data-p");render();return}
   if(a==="filter"){S.filter=el.getAttribute("data-f");render();return}
-  if(a==="noleads"){S.today.leads.forEach(function(c){c.n=0});S.today.noleads=true;render();toast("Marked as no leads today. Submit the check-in to confirm.");return}
+  if(a==="noleads"){S.today.leads.forEach(function(c){c.n=0});S.today.noleads=true;var lf0=openFlag("section","leads");render();toast("Marked as no leads today. Submit the check-in to confirm.");if(lf0){guard(async function(){var r0=await sb.from("flags").update({open:false}).eq("id",lf0.id);if(r0.error)throw r0.error;lf0.open=false;render()})}return}
   if(a==="noleads-undo"){S.today.noleads=false;render();return}
   if(a==="step"){var g=el.getAttribute("data-g"),f=el.getAttribute("data-f"),c=S.today[g].filter(function(x){return x.id===id})[0];setVal(g,id,f,c[f]+(+el.getAttribute("data-d")));render();return}
   if(a==="targets"){S.editTargets=!S.editTargets;render();return}
