@@ -131,13 +131,22 @@ function diffReq(r){
   c.leads.forEach(function(p){if(!nl[p.id])o.push("Remove "+p.name+" from new leads")});
   return o;
 }
+function tmin(t){var m=/(\d{1,2}):(\d\d)/.exec(t||"");return m?(+m[1])*60+(+m[2]):-1}
 function status(){
-  var items=[];
-  overdue().forEach(function(l){var n=Math.abs(diff(l.next));items.push({txt:l.name+": update overdue by "+n+(n===1?" day":" days"),cls:"c-bad"})});
-  var of=openFlags();
-  if(of.length)items.push({txt:of.length+(of.length===1?" flag":" flags")+" open, waiting on "+KEEPER(),cls:"c-gray"});
+  var items=[],now=new Date(),nm=now.getHours()*60+now.getMinutes();
+  /* things for the rest of today, plus anything past its date and still not marked attended */
+  S.items.filter(function(l){return open_(l)&&l.next&&diff(l.next)<=0}).sort(function(a,b){
+    var da=Date.parse(a.next),db=Date.parse(b.next);return da!==db?da-db:tmin(a.time)-tmin(b.time)}).forEach(function(l){
+    var d=diff(l.next),a=(l.action||"Next step"),tm=tmin(l.time);
+    if(d<0){var n=Math.abs(d);items.push({txt:l.name+": what happened? ("+a.toLowerCase()+", "+n+(n===1?" day":" days")+" ago)",cls:"c-bad"})}
+    else if(tm>=0&&tm<nm)items.push({txt:l.name+": what happened at "+l.time+"?",cls:"c-warn"});
+    else items.push({txt:l.name+": "+a.toLowerCase()+(l.time?" at "+l.time:" today"),cls:"s-talk"});
+  });
   if(S.role==="ceo"&&pendingReq())items.push({txt:"1 change waiting for your approval",cls:"c-warn"});
   var n=items.length;
+  /* open flags are shown, but they are not counted as things to look at */
+  var of=openFlags();
+  if(of.length)items.push({txt:of.length+(of.length===1?" flag":" flags")+" open, waiting on "+KEEPER(),cls:"c-gray"});
   return {items:items,head:n===0?"Everything is on track":(n===1?"1 thing to look at":n+" things to look at"),n:n};
 }
 function gauge(pct){
@@ -246,7 +255,7 @@ function ceoPulse(){
   var imp=S.items.filter(active).length,ms=meetingsSoon();
   var msub=ms.length?ms.map(function(l){return h(l.name)+", "+(l.time?h(l.time)+" ":"")+(diff(l.next)===0?"today":"tomorrow")}).join("<br>"):"Nothing today or tomorrow";
   var hero='<section class="card c12"><div class="hero"><div><div class="lbl"><i>'+ic("eye",18)+'</i>Today at a glance</div>'
-   +'<h2>'+h(st.head)+'</h2><div class="issues">'+issues+'</div>'+fresh+'</div>'
+   +'<h2>'+h(st.head)+'</h2><div class="issues">'+issues+'</div></div>'
    +'<div class="stats2"><div class="stat"><span>Important conversations</span><div><div class="big">'+imp+'</div><div class="sub">Could turn into a client</div></div></div>'
    +'<div class="stat"><span>Meetings by tomorrow</span><div><div class="big">'+ms.length+'</div><div class="sub">'+msub+'</div></div></div></div></div></section>';
   var lt=sum(sv.leads,"n"),rt=sum(sv.reach,"n"),tt=sum(sv.reach,"target"),pct=tt?rt/tt:0;
@@ -270,7 +279,7 @@ function ceoPulse(){
      +'<div class="reachbody"><div class="gauge">'+gauge(pct)+'<div class="mid"><div class="big">'+rt+'<small>/'+tt+'</small></div><span>reached out</span></div></div><div class="chs" style="margin-top:0">'+rrows+'</div></div></div></div>';
   }
   if(note)body=note+(stale?'<div class="stale">Showing the last update, from '+h(fmt(stale.day))+(stale.submitted_at?" at "+h(clock(stale.submitted_at)):"")+'</div>':"")+body;
-  var out='<section class="card c12"><div class="cardhead"><div class="lbl"><i>'+ic("target",18)+'</i>Outreach today</div>'+((away||!has)?chip:"")+'</div>'+body+'</section>';
+  var out='<section class="card c12"><div class="cardhead"><div class="lbl"><i>'+ic("target",18)+'</i>Outreach today</div><div class="cardnote">'+fresh+'</div></div>'+body+'</section>';
   var up=upcoming(),rows=up.slice(0,5).map(function(l){
     var n=diff(l.next),p=dp(l.next),cl=n<0?"late":(n===0?"today":""),f=openFlag("item",l.id);
     return '<div class="row"><div class="date '+cl+'"><small>'+p.dow+'</small><b>'+p.day+'</b></div>'
