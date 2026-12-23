@@ -113,12 +113,13 @@ function stagePill(s){return '<span class="chip '+STAGE_CLS[s]+'">'+h(s)+'</span
 function isDirty(){return JSON.stringify(S.today)!==JSON.stringify(S.saved||blank())}
 function blank(){
   return {leads:S.cfg.leads.map(function(c){return {id:c.id,name:c.name,n:0}}),
-          reach:S.cfg.reach.map(function(c){return {id:c.id,name:c.name,sub:c.sub||"",target:c.target,n:0}})};
+          reach:S.cfg.reach.map(function(c){return {id:c.id,name:c.name,sub:c.sub||"",target:c.target,n:0}}),noleads:false};
 }
 function shape(p){
   var pl=(p&&p.leads)||[],pr=(p&&p.reach)||[];
   return {leads:S.cfg.leads.map(function(c){var o=pl.filter(function(x){return x.id===c.id})[0];return {id:c.id,name:c.name,n:o?o.n:0}}),
-          reach:S.cfg.reach.map(function(c){var o=pr.filter(function(x){return x.id===c.id})[0];return {id:c.id,name:c.name,sub:c.sub||"",target:c.target,n:o?o.n:0}})};
+          reach:S.cfg.reach.map(function(c){var o=pr.filter(function(x){return x.id===c.id})[0];return {id:c.id,name:c.name,sub:c.sub||"",target:c.target,n:o?o.n:0}}),
+          noleads:!!(p&&p.noleads)};
 }
 function pendingReq(){return S.requests.filter(function(r){return r.status==="pending"})[0]}
 function diffReq(r){
@@ -274,7 +275,7 @@ function ceoPulse(){
       return '<div class="ch"><b>'+h(c.name)+'</b><div class="bar"><i class="'+(c.n>=c.target?"full":"")+'" style="width:'+p+'%"></i></div><em>'+c.n+'/'+c.target+'</em></div>';
     }).join("");
     body='<div class="outgrid"><div class="blk"><div class="bh"><b>New leads found</b>'+flagBtn("section","leads",openFlag("section","leads"))+'</div>'
-     +'<div class="bignum">'+lt+'</div><div class="cap">potential clients today</div>'+lrows+'</div>'
+     +'<div class="bignum">'+lt+'</div><div class="cap">'+(sv.noleads?h(KEEPER())+' confirmed: no leads found today':'potential clients today')+'</div>'+lrows+'</div>'
      +'<div class="blk"><div class="bh"><b>Reached out to decision-makers</b><span class="r">'+chip+flagBtn("section","reach",openFlag("section","reach"))+'</span></div>'
      +'<div class="reachbody"><div class="gauge">'+gauge(pct)+'<div class="mid"><div class="big">'+rt+'<small>/'+tt+'</small></div><span>reached out</span></div></div><div class="chs" style="margin-top:0">'+rrows+'</div></div></div></div>';
   }
@@ -405,7 +406,7 @@ function keeperToday(){
   var away=S.away.on,dirty=isDirty(),of=openFlags(),od=overdue(),sv=S.saved||blank(),has=!!S.saved;
   var banners=of.map(function(f){
     return '<div class="banner"><span class="ic">'+ic("flag",18)+'</span><p><b>'+h(CEO())+' flagged '+h(f.title)+'.</b> <span>'+h(f.note||"No note added.")+'</span></p>'
-     +'<button class="btn small" data-act="resolve" data-id="'+f.id+'">'+ic("check",15,2.2)+'Mark as handled</button></div>';
+     +(f.kind==="section"&&String(f.ref)==="leads"&&!S.today.noleads?'<button class="btn ghost small" data-act="noleads">No leads today</button>':"")+'<button class="btn small" data-act="resolve" data-id="'+f.id+'">'+ic("check",15,2.2)+'Mark as handled</button></div>';
   }).join("");
   banners=reqBanner()+banners;
   if(away)banners='<div class="banner" style="background:var(--tile)"><span class="ic" style="background:#8b8b90">'+ic("moon",18)+'</span><p><b>You are marked away'+(S.away.back?' until '+h(fmt(S.away.back)):"")+'.</b> <span>'+h(CEO())+' can see this, and no check-in is expected.</span></p><button class="btn small" data-act="back">I am back</button></div>'+banners;
@@ -420,7 +421,7 @@ function keeperToday(){
   }).join("");
   var state=(!dirty&&has&&S.submittedAt)?'<span class="chip c-good">Submitted today at '+h(clock(S.submittedAt))+'</span>':'<span class="chip c-warn">Not submitted yet</span>';
   var chk='<section class="card chk c8" '+(away?'inert style="opacity:.45"':"")+'><div class="cardhead"><div class="lbl"><i>'+ic("check",18)+'</i>Daily check-in</div><span style="display:flex;gap:8px;align-items:center"><span class="muted" style="font-size:13px">Required every day</span>'+state+'</span></div>'
-   +'<div class="sec"><div class="sech"><b>New leads found</b><span>Potential clients. No target, just count them.</span></div><div class="th gl"><span>Platform</span><span>Found today</span></div>'+lrows+'</div>'
+   +'<div class="sec"><div class="sech"><b>New leads found</b><span>Potential clients. No target, just count them.</span></div>'+(S.today.noleads?'<div class="nolead on"><span>'+ic("check",16,2.2)+'No leads found today. '+h(CEO())+' will see that.</span><button class="btn ghost small" data-act="noleads-undo">Undo</button></div>':'<div class="nolead"><span>Nothing found today?</span><button class="btn ghost small" data-act="noleads">No leads found today</button></div>')+'<div class="th gl"><span>Platform</span><span>Found today</span></div>'+lrows+'</div>'
    +'<div class="sec"><div class="sech"><b>Reached out</b><span>To decision-makers. Targets change only with approval.</span></div><div class="th gr"><span>Channel</span><span>Target</span><span>Reached out</span><span></span></div>'+rrows+'</div>'
    +'<div class="foot"><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost small" data-act="req">'+ic("target",15)+'Request a change</button><button class="btn ghost small" data-act="away">'+ic("moon",15)+'I am away</button></span>'
    +'<button class="btn accent" data-act="save">'+ic("check",17,2.2)+'Submit today\'s check-in</button></div></section>';
@@ -631,12 +632,14 @@ async function sendReq(){
 function setVal(g,id,f,v){
   var c=S.today[g].filter(function(x){return x.id===id})[0];if(!c)return;
   c[f]=Math.max(f==="target"?1:0,Math.min(999,isNaN(v)?0:Math.round(v)));
+  if(g==="leads"&&f==="n"&&c[f]>0)S.today.noleads=false;
 }
 async function submitCheckin(){
   var now=new Date().toISOString(),payload=clone(S.today);
   var r=await sb.from("checkins").upsert({day:todayISO(),status:"submitted",payload:payload,submitted_at:now,back_on:null,away_note:null},{onConflict:"day"});
   if(r.error)throw r.error;
   S.saved=payload;S.submittedAt=now;
+  if(payload.noleads){var lf=openFlag("section","leads");if(lf){var rr=await sb.from("flags").update({open:false}).eq("id",lf.id);if(!rr.error)lf.open=false}}
   render();toast("Submitted. "+CEO()+" sees it right away.");
 }
 async function goAway(back,note){
@@ -672,6 +675,8 @@ document.addEventListener("click",function(e){
   if(a==="nav"){S.view=el.getAttribute("data-v");render();if(S.view==="perf")guard(async function(){await loadHist();render()});return}
   if(a==="perf"){S.perf=el.getAttribute("data-p");render();return}
   if(a==="filter"){S.filter=el.getAttribute("data-f");render();return}
+  if(a==="noleads"){S.today.leads.forEach(function(c){c.n=0});S.today.noleads=true;render();toast("Marked as no leads today. Submit the check-in to confirm.");return}
+  if(a==="noleads-undo"){S.today.noleads=false;render();return}
   if(a==="step"){var g=el.getAttribute("data-g"),f=el.getAttribute("data-f"),c=S.today[g].filter(function(x){return x.id===id})[0];setVal(g,id,f,c[f]+(+el.getAttribute("data-d")));render();return}
   if(a==="targets"){S.editTargets=!S.editTargets;render();return}
   if(a==="save"){guard(submitCheckin);return}
