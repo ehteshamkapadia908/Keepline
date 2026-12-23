@@ -359,3 +359,35 @@ body{background:var(--frame)}
 .nolead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--tile);border-radius:18px;padding:10px 12px 10px 16px;margin:4px 8px 12px;color:#55555a;font-size:14px}
 .nolead span{display:inline-flex;align-items:center;gap:8px}
 .nolead.on{background:var(--good-soft);color:var(--good);font-weight:500}
+
+/* ux1 */
+.info{display:inline-flex;vertical-align:middle;margin-left:6px;color:#9a9aa0;cursor:help;position:relative;outline:none}
+.info:hover,.info:focus{color:var(--ink,#111)}
+.info::after{display:none;content:attr(data-tip);position:absolute;left:50%;top:calc(100% + 8px);transform:translateX(-50%);width:max-content;max-width:230px;background:#1c1c1e;color:#fff;font-size:12.5px;line-height:1.35;font-weight:400;padding:8px 11px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .12s;z-index:40;text-align:left;white-space:normal}
+.info:hover::after,.info:focus::after{display:block;opacity:1}
+@media (max-width:560px){.info::after{left:auto;right:-8px;transform:none}}
+.stp{display:inline-flex;align-items:center;gap:7px;margin-left:12px;font-size:13px;font-weight:600;padding:5px 11px;border-radius:999px}
+.stp b{width:8px;height:8px;border-radius:50%;display:block}
+.stp.ok{background:#E6F5EC;color:#17784A}.stp.ok b{background:#1E9E5A}
+.stp.warn{background:#FFEDE0;color:#B8480F}.stp.warn b{background:#F26A1B}
+.hero{grid-template-columns:1.25fr 1fr;gap:20px}
+.hero .issues{margin-top:14px}
+.pill.live{padding:10px 14px;gap:8px;font-size:14px}
+.ld{width:8px;height:8px;border-radius:50%;background:#1E9E5A;display:block}
+.awaybox .info{margin-left:4px}
+.empty.sm{padding:4px 0;font-size:14px}
+.ch{grid-template-columns:minmax(90px,150px) 1fr 52px}
+.ch b{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.2}
+.stat{min-height:96px;gap:14px}
+.cap .info{margin-left:4px}
+@media (max-width:1000px){.hero{grid-template-columns:1fr}}
+.bttl{display:inline-flex;align-items:center}
+.blk{display:flex;flex-direction:column}
+.reachbody{flex:1}
+.bignum{font-size:52px;margin:8px 0 2px}
+.lrow{padding:8px 0}
+.reachbody{grid-template-columns:270px 1fr}
+.reachbody .gauge .mid .big{font-size:46px}
+.stat{min-height:84px;gap:10px}
+.logo img{height:34px;width:auto;display:block}
+@media (max-width:560px){.logo img{height:28px}}
