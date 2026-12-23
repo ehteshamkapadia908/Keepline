@@ -64,6 +64,8 @@ try{var lr=localStorage.getItem("kl_role");if(lr==="ceo"||lr==="keeper")S.loginR
 var KEEPER=function(){return S.cfg.keeper_name||"Operator"},CEO=function(){return S.cfg.ceo_name||"CEO"};
 /* ---------- helpers ---------- */
 function h(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+var LOGO="data:image/png;base64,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";
+function info(t){return '<span class="info" tabindex="0" role="img" aria-label="'+h(t)+'" data-tip="'+h(t)+'">'+ic("info",14,2)+'</span>'}
 function pad(n){return n<10?"0"+n:""+n}
 function todayISO(){var d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
 function diff(s){return Math.round((Date.parse(s)-Date.parse(todayISO()))/864e5)}
@@ -78,7 +80,7 @@ function ini(n){return n.split(/\s+/).map(function(w){return w[0]}).slice(0,2).j
 function avc(n){var t=0;for(var i=0;i<n.length;i++)t+=n.charCodeAt(i);return AVC[t%AVC.length]}
 function av(n,cls){return '<span class="av '+(cls||"")+'" style="background:'+avc(n)+'">'+h(ini(n))+'</span>'}
 function clone(o){return JSON.parse(JSON.stringify(o))}
-var IC={
+var IC={info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6" fill="currentColor"/>',
  pulse:'<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
  star:'<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9 6.8 19.7l1-5.9L3.5 9.7l5.9-.8z"/>',
  check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
@@ -148,7 +150,7 @@ function status(){
   /* open flags are shown, but they are not counted as things to look at */
   var of=openFlags();
   if(of.length)items.push({txt:of.length+(of.length===1?" flag":" flags")+" open, waiting on "+KEEPER(),cls:"c-gray"});
-  return {items:items,head:n===0?"Everything is on track":(n===1?"1 thing to look at":n+" things to look at"),n:n};
+  return {items:items,head:n===0?"On track":(n===1?"1 needs attention":n+" need attention"),n:n};
 }
 function gauge(pct){
   var N=27,cx=140,cy=136,r=104,on=Math.round(N*Math.min(pct,1)),out="";
@@ -237,9 +239,9 @@ function header(){
   var tabs=ceo?[["pulse","Pulse","pulse"],["items","Important","star"],["perf","Performance","chart"]]:[["today","Check-in","check"],["items","Important","star"],["perf","Performance","chart"]];
   var nav=tabs.map(function(t){return '<button data-act="nav" data-v="'+t[0]+'" class="'+(S.view===t[0]?"on":"")+'">'+ic(t[2],17)+t[1]+'</button>'}).join("");
   var nm=ceo?CEO():KEEPER();
-  return '<div class="top"><div class="logo"><i>'+ic("bolt",19,2)+'</i>Keepline</div>'
+  return '<div class="top"><div class="logo"><img src="'+LOGO+'" alt="Keepline"></div>'
    +'<nav class="nav" aria-label="Sections">'+nav+'</nav>'
-   +'<div class="right"><div class="user"><span class="av" style="background:'+(ceo?"#F26A1B":"#2F7BF5")+'">'+h(ini(nm))+'</span><div><b>'+h(nm)+'</b><small>'+(ceo?"CEO":"Operator")+'</small></div></div>'
+   +'<div class="right"><div class="user"><span class="av" style="background:'+(ceo?"#F26A1B":"#2F7BF5")+'">'+h(ini(nm))+'</span><div><b>'+h(nm)+'</b>'+(nm===(ceo?"CEO":"Operator")?'':'<small>'+(ceo?"CEO":"Operator")+'</small>')+'</div></div>'
    +'<button class="circ signout" data-act="signout" aria-label="Sign out" title="Sign out">'+ic("out",17)+'</button></div></div>';
 }
 function titlebar(t,extra){
@@ -250,36 +252,36 @@ function ceoPulse(){
   var stale=!S.saved&&S.latest?S.latest:null,sv=S.saved||(stale?stale.payload:blank()),away=S.away.on,st=status(),has=!!S.saved;
   var issues=st.items.length?st.items.map(function(i){return '<span class="chip '+i.cls+'">'+h(i.txt)+'</span>'}).join(""):'<span class="chip c-good">Nothing needs you</span>';
   var fresh;
-  if(away)fresh='<div class="fresh"><b class="g"></b>'+h(KEEPER())+' is away until '+h(S.away.back?fmt(S.away.back):"further notice")+(S.away.note?' ('+h(S.away.note)+')':"")+'. No check-in expected.</div>';
-  else if(has&&S.submittedAt)fresh='<div class="fresh"><b></b>Updated by '+h(KEEPER())+' today at '+h(clock(S.submittedAt))+'</div>';
-  else fresh='<div class="fresh"><b class="g"></b>No check-in yet today</div>';
+  if(away)fresh='<div class="fresh"><b class="g"></b>'+h(KEEPER())+' away until '+h(S.away.back?fmt(S.away.back):"further notice")+(S.away.note?' ('+h(S.away.note)+')':"")+'</div>';
+  else if(has&&S.submittedAt)fresh='<div class="fresh"><b></b>'+h(KEEPER())+' \u00b7 '+h(clock(S.submittedAt))+'</div>';
+  else fresh='<div class="fresh"><b class="g"></b>No check-in yet</div>';
   var imp=S.items.filter(active).length,ms=meetingsSoon();
-  var msub=ms.length?ms.map(function(l){return h(l.name)+", "+(l.time?h(l.time)+" ":"")+(diff(l.next)===0?"today":"tomorrow")}).join("<br>"):"Nothing today or tomorrow";
-  var hero='<section class="card c12"><div class="hero"><div><div class="lbl"><i>'+ic("eye",18)+'</i>Today at a glance</div>'
-   +'<h2>'+h(st.head)+'</h2><div class="issues">'+issues+'</div></div>'
-   +'<div class="stats2"><div class="stat"><span>Important conversations</span><div><div class="big">'+imp+'</div><div class="sub">Could turn into a client</div></div></div>'
-   +'<div class="stat"><span>Meetings by tomorrow</span><div><div class="big">'+ms.length+'</div><div class="sub">'+msub+'</div></div></div></div></div></section>';
+  var msub=ms.length?ms.map(function(l){return h(l.name)+", "+(l.time?h(l.time)+" ":"")+(diff(l.next)===0?"today":"tomorrow")}).join("<br>"):"";
+  var hero='<section class="card c12"><div class="hero"><div><div class="lbl"><i>'+ic("eye",18)+'</i>Overview<span class="stp '+(st.n?"warn":"ok")+'"><b></b>'+h(st.head)+'</span></div>'
+   +'<div class="issues">'+issues+'</div></div>'
+   +'<div class="stats2"><div class="stat"><span>Important conversations</span><div><div class="big">'+imp+'</div></div></div>'
+   +'<div class="stat"><span>Meetings by tomorrow'+(ms.length?info(ms.map(function(l){return l.name+", "+(l.time?l.time+" ":"")+(diff(l.next)===0?"today":"tomorrow")}).join("; ")):'')+'</span><div><div class="big">'+ms.length+'</div>'+(ms.length?'':"")+'</div></div></div></div></section>';
   var lt=sum(sv.leads,"n"),rt=sum(sv.reach,"n"),tt=sum(sv.reach,"target"),pct=tt?rt/tt:0;
   var cls=pct>=.8?"c-good":"c-warn",txt=pct>=1?"Target hit":(pct>=.8?"On pace":"Behind");
   var chip=away?'<span class="chip c-gray">Away</span>':(has?'<span class="chip '+cls+'">'+txt+'</span>':'<span class="chip c-gray">Waiting</span>');
   var body="",note="";
   if(away){
-    note='<div class="awaybox"><span class="circ">'+ic("moon",18)+'</span><div><b>'+h(KEEPER())+' is away until '+h(S.away.back?fmt(S.away.back):"further notice")+'</b><span>No outreach is expected until they are back.</span></div></div>';
+    note='<div class="awaybox"><span class="circ">'+ic("moon",18)+'</span><div><b>'+h(KEEPER())+' away until '+h(S.away.back?fmt(S.away.back):"further notice")+'</b>'+info('No outreach is expected until they are back.')+'</div></div>';
   }else if(!has){
-    note='<div class="awaybox"><span class="circ">'+ic("check",18)+'</span><div><b>No check-in yet today</b><span>'+h(KEEPER())+' has not submitted today\'s numbers.</span></div></div>';
+    note='<div class="awaybox"><span class="circ">'+ic("check",18)+'</span><div><b>No check-in yet</b>'+info(KEEPER()+' has not submitted today\'s numbers.')+'</div></div>';
   }
   if(has||stale){
     var lrows=sv.leads.map(function(c){return '<div class="lrow"><b>'+h(c.name)+'</b><em>'+c.n+'</em></div>'}).join("");
     var rrows=sv.reach.map(function(c){
       var p=Math.min(100,Math.round(c.n/c.target*100));
-      return '<div class="ch"><b>'+h(c.name)+'</b><div class="bar"><i class="'+(c.n>=c.target?"full":"")+'" style="width:'+p+'%"></i></div><em>'+c.n+'/'+c.target+'</em></div>';
+      return '<div class="ch"><b title="'+h(c.name)+'">'+h(c.name)+'</b><div class="bar"><i class="'+(c.n>=c.target?"full":"")+'" style="width:'+p+'%"></i></div><em>'+c.n+'/'+c.target+'</em></div>';
     }).join("");
-    body='<div class="outgrid"><div class="blk"><div class="bh"><b>New leads found</b>'+flagBtn("section","leads",openFlag("section","leads"))+'</div>'
-     +'<div class="bignum">'+lt+'</div><div class="cap">'+(sv.noleads?h(KEEPER())+' confirmed: no leads found today':'potential clients today')+'</div>'+lrows+'</div>'
-     +'<div class="blk"><div class="bh"><b>Reached out to decision-makers</b><span class="r">'+chip+flagBtn("section","reach",openFlag("section","reach"))+'</span></div>'
-     +'<div class="reachbody"><div class="gauge">'+gauge(pct)+'<div class="mid"><div class="big">'+rt+'<small>/'+tt+'</small></div><span>reached out</span></div></div><div class="chs" style="margin-top:0">'+rrows+'</div></div></div></div>';
+    body='<div class="outgrid"><div class="blk"><div class="bh"><span class="bttl"><b>New leads</b>'+info('Potential clients found today.')+'</span>'+flagBtn("section","leads",openFlag("section","leads"))+'</div>'
+     +'<div class="bignum">'+lt+'</div><div class="cap">'+(sv.noleads?'Confirmed none'+info(KEEPER()+' confirmed there were no leads today.'):'today')+'</div>'+lrows+'</div>'
+     +'<div class="blk"><div class="bh"><span class="bttl"><b>Outreach completed</b>'+info('Messages and calls sent to decision-makers today.')+'</span><span class="r">'+chip+flagBtn("section","reach",openFlag("section","reach"))+'</span></div>'
+     +'<div class="reachbody"><div class="gauge">'+gauge(pct)+'<div class="mid"><div class="big">'+rt+'<small>/'+tt+'</small></div><span>completed</span></div></div><div class="chs" style="margin-top:0">'+rrows+'</div></div></div></div>';
   }
-  if(note)body=note+(stale?'<div class="stale">Showing the last update, from '+h(fmt(stale.day))+(stale.submitted_at?" at "+h(clock(stale.submitted_at)):"")+'</div>':"")+body;
+  if(note)body=note+(stale?'<div class="stale">Last update: '+h(fmt(stale.day))+(stale.submitted_at?" at "+h(clock(stale.submitted_at)):"")+'</div>':"")+body;
   var out='<section class="card c12"><div class="cardhead"><div class="lbl"><i>'+ic("target",18)+'</i>Outreach today</div><div class="cardnote">'+fresh+'</div></div>'+body+'</section>';
   var up=upcoming(),rows=up.slice(0,5).map(function(l){
     var n=diff(l.next),p=dp(l.next),cl=n<0?"late":(n===0?"today":""),f=openFlag("item",l.id);
@@ -287,14 +289,14 @@ function ceoPulse(){
      +'<div class="who"><b>'+h(l.name)+'</b><span>'+h(l.company)+' · from '+h(l.from)+'</span><span class="note"><span class="act '+(n<0?"late":"")+'">'+h(l.action)+(l.time?" at "+h(l.time):"")+(n<0?", "+h(when(l.next)):"")+'.</span> '+h(l.note)+'</span>'+ddisp(l)+'</div>'
      +stagePill(l.stage)+'<div class="rowact">'+cmtBtn(l.id)+doneBtn(l)+flagBtn("item",l.id,f)+'</div></div>';
   }).join("");
-  var coming='<section class="card c7"><div class="cardhead"><div class="lbl"><i>'+ic("cal",18)+'</i>Coming up</div><button class="circ" data-act="nav" data-v="items" aria-label="See all">'+ic("arrow",17)+'</button></div>'+(rows||'<div class="empty">Nothing planned yet.</div>')
+  var coming='<section class="card c7"><div class="cardhead"><div class="lbl"><i>'+ic("cal",18)+'</i>Coming up</div><button class="circ" data-act="nav" data-v="items" aria-label="See all">'+ic("arrow",17)+'</button></div>'+(rows||'<div class="empty sm">Nothing planned.</div>')
    +(up.length>5?'<div class="more"><button class="btn ghost small" data-act="nav" data-v="items">See all '+up.length+'</button></div>':"")+'</section>';
   var cnt={};STAGES.concat(["Lost"]).forEach(function(s){cnt[s]=S.items.filter(function(l){return l.stage===s}).length});
   var cols={"Talking":"#2F7BF5","Meeting set":"#F26A1B","Met":"#7A4DE0","Converted":"#1E9E5A"};
-  var pipe='<section class="card c5"><div class="cardhead"><div class="lbl"><i>'+ic("funnel",18)+'</i>Pipeline</div><span class="muted" style="font-size:13px">'+cnt["Lost"]+' did not convert</span></div><div class="pipe">'
+  var pipe='<section class="card c5"><div class="cardhead"><div class="lbl"><i>'+ic("funnel",18)+'</i>Pipeline</div>'+(cnt["Lost"]?info(cnt["Lost"]+' did not convert.'):'')+'</div><div class="pipe">'
    +STAGES.map(function(s){return '<div><div class="big">'+cnt[s]+'</div><span>'+s+'</span></div>'}).join("")+'</div>'
-   +'<div class="pbar">'+STAGES.map(function(s){return '<i style="flex:'+Math.max(cnt[s],.0001)+';background:'+cols[s]+';opacity:'+(cnt[s]?1:.15)+'"></i>'}).join("")+'</div></section>';
-  return titlebar("Pulse",'<span class="pill plain">'+ic("eye",16)+'&nbsp;Live view. You can raise flags and add items.</span>')
+   +'</section>';
+  return titlebar("Pulse",'<span class="pill plain live"><b class="ld"></b>Live'+info("Live view. You can raise flags and add items.")+'</span>')
    +'<div class="grid">'+reqCard()+hero+out+coming+pipe+'</div>';
 }
 /* ---------- Important (both) ---------- */
@@ -391,8 +393,8 @@ function perfView(){
   var ch={},order=[];
   var f0=ymd(b[0].from),t0=ymd(b[b.length-1].to);
   S.hist.forEach(function(r){if(!r.payload||r.day<f0||r.day>t0)return;(r.payload.reach||[]).forEach(function(c){if(!ch[c.id]){ch[c.id]={name:c.name,n:0,t:0};order.push(c.id)}ch[c.id].n+=c.n;ch[c.id].t+=c.target;ch[c.id].name=c.name})});
-  var rows=order.map(function(id){var c=ch[id],p=c.t?Math.min(100,Math.round(c.n/c.t*100)):0;return '<div class="ch"><b>'+h(c.name)+'</b><div class="bar"><i class="'+(c.n>=c.t?"full":"")+'" style="width:'+p+'%"></i></div><em>'+c.n+'/'+c.t+'</em></div>'}).join("");
-  return titlebar("Performance",seg)+'<p class="muted perfsub">How '+h(KEEPER())+' did, '+span+'.</p>'+tiles
+   var rows=order.map(function(id){var c=ch[id],p=c.t?Math.min(100,Math.round(c.n/c.t*100)):0;return '<div class="ch"><b title="'+h(c.name)+'">'+h(c.name)+'</b><div class="bar"><i class="'+(c.n>=c.t?"full":"")+'" style="width:'+p+'%"></i></div><em>'+c.n+'/'+c.t+'</em></div>'}).join("");
+ return titlebar("Performance",seg)+'<p class="muted perfsub">How '+h(KEEPER())+' did, '+span+'.</p>'+tiles
    +'<div class="grid"><section class="card c12"><div class="cardhead"><div class="lbl"><i>'+ic("target",18)+'</i>Reach-outs vs target</div>'+legend+'</div>'+barChart(b,"done","target","o")+'</section>'
    +'<section class="card c7"><div class="cardhead"><div class="lbl"><i>'+ic("funnel",18)+'</i>New leads found</div></div>'+barChart(b,"leads",null,"b")+'</section>'
    +'<section class="card c5"><div class="cardhead"><div class="lbl"><i>'+ic("chart",18)+'</i>By channel</div></div><div class="chs" style="margin-top:0">'+(rows||'<div class="empty">No data in this period.</div>')+'</div></section></div>';
@@ -436,16 +438,16 @@ function keeperToday(){
 /* ---------- login / setup screens ---------- */
 function loginView(){
   var ceo=S.loginRole==="ceo";
-  return '<div class="login"><div class="card login-card"><div class="logo"><i>'+ic("bolt",19,2)+'</i>Keepline</div>'
-   +'<h1>Sign in</h1><p class="sub">Who is looking?</p>'
+   return '<div class="login"><div class="card login-card"><div class="logo"><img src="'+LOGO+'" alt="Keepline"></div>'
+  +'<h1>Sign in</h1><p class="sub">Who is looking?</p>'
    +'<div class="roles" role="group" aria-label="Role"><button data-act="role" data-r="ceo" class="'+(ceo?"on":"")+'">CEO</button><button data-act="role" data-r="keeper" class="'+(!ceo?"on":"")+'">Operator</button></div>'
    +'<div class="fld"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" placeholder="Password"></div>'
    +'<div class="err" role="alert">'+h(S.loginErr)+'</div>'
    +'<button class="btn accent" data-act="login" '+(S.busy?"disabled":"")+'>'+(S.busy?"Signing in":"Sign in as "+(ceo?"CEO":"Operator"))+'</button></div></div>';
 }
 function setupView(){
-  return '<div class="setup card"><div class="logo"><i>'+ic("bolt",19,2)+'</i>Keepline</div><h1 style="font-weight:500;letter-spacing:-.03em">One more step</h1>'
-   +'<p>Open <code>config.js</code> and paste your Supabase project URL and anon key, then reload. The README has the full steps.</p></div>';
+   return '<div class="setup card"><div class="logo"><img src="'+LOGO+'" alt="Keepline"></div><h1 style="font-weight:500;letter-spacing:-.03em">One more step</h1>'
+  +'<p>Open <code>config.js</code> and paste your Supabase project URL and anon key, then reload. The README has the full steps.</p></div>';
 }
 function render(){
   var el=document.getElementById("app"),keepPw="";
