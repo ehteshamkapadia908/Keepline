@@ -344,3 +344,8 @@ body{background:var(--frame)}
 @media (min-width:1001px){.imp .th,.imp .tr{grid-template-columns:minmax(0,1.2fr) 140px 220px minmax(0,1.4fr) 214px}}
 .imp .rowact{align-items:center;flex-wrap:nowrap}
 @media (max-width:700px){.imp .tr,.imp.ro .tr{grid-template-columns:1fr!important;grid-template-areas:"w" "s" "n" "c" "a"!important}.imp .rowact{justify-content:flex-start;margin-top:2px}}
+
+/* v6: attended button */
+.donebtn{width:38px;height:38px;border-radius:50%;background:var(--good-soft);color:var(--good);display:grid;place-items:center;flex:none}
+.donebtn:hover{background:var(--good);color:#fff}
+@media (min-width:1001px){.imp .th,.imp .tr{grid-template-columns:minmax(0,1.2fr) 140px 220px minmax(0,1.3fr) 268px}}
