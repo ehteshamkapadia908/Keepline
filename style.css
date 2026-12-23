@@ -354,3 +354,8 @@ body{background:var(--frame)}
 .cardnote{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .cardnote .fresh{margin:0}
 .chip.s-talk{background:var(--info-soft);color:var(--info)}
+
+/* v8: no leads today */
+.nolead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--tile);border-radius:18px;padding:10px 12px 10px 16px;margin:4px 8px 12px;color:#55555a;font-size:14px}
+.nolead span{display:inline-flex;align-items:center;gap:8px}
+.nolead.on{background:var(--good-soft);color:var(--good);font-weight:500}
