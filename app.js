@@ -275,7 +275,7 @@ function ceoPulse(){
     var n=diff(l.next),p=dp(l.next),cl=n<0?"late":(n===0?"today":""),f=openFlag("item",l.id);
     return '<div class="row"><div class="date '+cl+'"><small>'+p.dow+'</small><b>'+p.day+'</b></div>'
      +'<div class="who"><b>'+h(l.name)+'</b><span>'+h(l.company)+' · from '+h(l.from)+'</span><span class="note"><span class="act '+(n<0?"late":"")+'">'+h(l.action)+(l.time?" at "+h(l.time):"")+(n<0?", "+h(when(l.next)):"")+'.</span> '+h(l.note)+'</span>'+ddisp(l)+'</div>'
-     +stagePill(l.stage)+'<div class="rowact">'+cmtBtn(l.id)+flagBtn("item",l.id,f)+'</div></div>';
+     +stagePill(l.stage)+'<div class="rowact">'+cmtBtn(l.id)+doneBtn(l)+flagBtn("item",l.id,f)+'</div></div>';
   }).join("");
   var coming='<section class="card c7"><div class="cardhead"><div class="lbl"><i>'+ic("cal",18)+'</i>Coming up</div><button class="circ" data-act="nav" data-v="items" aria-label="See all">'+ic("arrow",17)+'</button></div>'+(rows||'<div class="empty">Nothing planned yet.</div>')
    +(up.length>5?'<div class="more"><button class="btn ghost small" data-act="nav" data-v="items">See all '+up.length+'</button></div>':"")+'</section>';
@@ -298,7 +298,7 @@ function itemsView(){
   var rows=list.map(function(l){
     var fl=openFlag("item",l.id),n=l.next?diff(l.next):0,late=l.next&&n<0&&open_(l);
     var nextc=open_(l)&&l.next?'<b class="act '+(late?"late":"")+'" style="display:block">'+h(l.action||"Next step")+'</b><span class="muted" style="font-size:13px">'+h(when(l.next))+(l.time?" · "+h(l.time):"")+'</span>'+ddisp(l):'<span class="muted">'+(open_(l)?"No date set":"Closed")+'</span>'+(open_(l)?ddisp(l):"");
-    var act=ceo?'<div class="rowact">'+cmtBtn(l.id)+flagBtn("item",l.id,fl)+'<button class="btn ghost small" data-act="item-edit" data-id="'+l.id+'">'+ic("edit",15)+'Update</button></div>':'<div class="rowact">'+cmtBtn(l.id)+'<button class="btn ghost small" data-act="item-edit" data-id="'+l.id+'">'+ic("edit",15)+'Update</button></div>';
+    var act=ceo?'<div class="rowact">'+cmtBtn(l.id)+doneBtn(l)+flagBtn("item",l.id,fl)+'<button class="btn ghost small" data-act="item-edit" data-id="'+l.id+'">'+ic("edit",15)+'Update</button></div>':'<div class="rowact">'+cmtBtn(l.id)+doneBtn(l)+'<button class="btn ghost small" data-act="item-edit" data-id="'+l.id+'">'+ic("edit",15)+'Update</button></div>';
     return '<div class="tr"><div class="cell-who">'+av(l.name)+'<div style="min-width:0"><b>'+h(l.name)+(fl?'<span class="flagmark" title="Flag open">'+ic("flag",14)+'</span>':"")+'</b><span>'+h(l.company)+' · '+h(l.from)+'</span></div></div>'
      +'<div>'+stagePill(l.stage)+'</div><div>'+nextc+'</div><div style="color:#55555a;font-size:14px">'+h(l.note)+lastC(l.id)+'</div>'+act+'</div>';
   }).join("");
@@ -415,7 +415,7 @@ function keeperToday(){
    +'<div class="sec"><div class="sech"><b>Reached out</b><span>To decision-makers. Targets change only with approval.</span></div><div class="th gr"><span>Channel</span><span>Target</span><span>Reached out</span><span></span></div>'+rrows+'</div>'
    +'<div class="foot"><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost small" data-act="req">'+ic("target",15)+'Request a change</button><button class="btn ghost small" data-act="away">'+ic("moon",15)+'I am away</button></span>'
    +'<button class="btn accent" data-act="save">'+ic("check",17,2.2)+'Submit today\'s check-in</button></div></section>';
-  var todo=od.length?od.map(function(l){return '<div class="it"><div class="who"><b>'+h(l.name)+'</b><span style="color:var(--bad)">'+h(l.action)+', '+h(when(l.next))+'</span></div><button class="btn ghost small" data-act="item-edit" data-id="'+l.id+'">Update</button></div>'}).join(""):'<div class="empty">Nothing is overdue.</div>';
+  var todo=od.length?od.map(function(l){return '<div class="it"><div class="who"><b>'+h(l.name)+'</b><span style="color:var(--bad)">'+h(l.action)+', '+h(when(l.next))+'</span></div><div class="rowact">'+doneBtn(l)+'<button class="btn ghost small" data-act="item-edit" data-id="'+l.id+'">Update</button></div></div>'}).join(""):'<div class="empty">Nothing is overdue.</div>';
   var rt=sum(sv.reach,"n"),tt=sum(sv.reach,"target");
   var side='<div class="stack c4"><section class="card"><div class="cardhead"><div class="lbl"><i>'+ic("eye",18)+'</i>What '+h(CEO())+' sees</div>'+(dirty&&!away?'<span class="chip c-warn nodot">Older numbers</span>':"")+'</div>'
    +'<div class="gauge">'+gauge(tt?rt/tt:0)+'<div class="mid"><div class="big">'+rt+'<small>/'+tt+'</small></div><span>reached out</span></div></div>'
@@ -527,6 +527,27 @@ async function sendCmt(){
   if(r.error)throw r.error;
   S.comments.push(mapCmt(r.data));t.value="";paintThread(true);t.focus();
 }
+/* ---------- Mark as attended ---------- */
+function doneBtn(l){return (open_(l)&&l.next&&diff(l.next)<=0)?'<button class="donebtn" data-act="done" data-id="'+l.id+'" title="Mark as attended" aria-label="Mark as attended">'+ic("check",16,2.2)+'</button>':""}
+function doneModal(id){
+  var l=item(id);if(!l)return;S._done=id;
+  modal('<h3>Mark as attended</h3><p class="sub">'+h(l.name)+(l.company?", "+h(l.company):"")+'<br>'+h(l.action||"Next step")+", "+h(when(l.next))+'</p>'
+   +'<div class="fld"><label for="dnote">What happened (optional)</label><textarea id="dnote" placeholder="For example: met, they will send the contract"></textarea></div>'
+   +'<div class="macts" style="flex-wrap:wrap"><button class="btn ghost" data-act="close">Cancel</button><button class="btn ghost" data-act="done-next">Attended, set next step</button><button class="btn accent" data-act="done-ok">'+ic("check",16,2.2)+'Attended, nothing more</button></div>');
+}
+async function finishDone(goNext){
+  var id=S._done,l=item(id);if(!l)return;
+  var t=document.getElementById("dnote"),txt=t?t.value.trim():"";
+  var d=new Date(),ds=d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+  var stamp="Attended "+fmt(ds)+(txt?": "+txt:"")+".";
+  var nl=Object.assign({},l,{next:"",time:"",detail:"",note:clip(stamp+(l.note&&l.note.indexOf("Attended ")!==0?" Before: "+l.note:""),400)});
+  var r=await sb.from("items").update(toRow(nl)).eq("id",l.id);if(r.error)throw r.error;
+  Object.assign(l,nl);
+  try{var c=await sb.from("item_comments").insert({item_id:l.id,author:S.role==="ceo"?"ceo":"keeper",body:"Marked as attended."+(txt?" "+txt:"")}).select().single();if(c.data)S.comments.push(mapCmt(c.data))}catch(e){}
+  closeModal();
+  if(goNext){itemModal(l.id);toast("Saved as attended. Set the next step.");return}
+  render();toast("Marked as attended. It no longer shows as due.");
+}
 function chips(g,list,cur){return '<div class="stages" data-grp="'+g+'">'+list.map(function(s){return '<button data-act="pick" data-g="'+g+'" data-v="'+s+'" class="'+(s===cur?"on":"")+'">'+s+'</button>'}).join("")+'</div>'}
 function itemModal(id){
   var d=new Date();d.setDate(d.getDate()+1);var tomorrow=d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
@@ -626,6 +647,9 @@ document.addEventListener("click",function(e){
   var a=el.getAttribute("data-act"),id=el.getAttribute("data-id");
   if(a==="scrim"){if(e.target===el)closeModal();return}
   if(a==="thread"){openThread(+id);return}
+  if(a==="done"){doneModal(+id);return}
+  if(a==="done-ok"){guard(function(){return finishDone(false)});return}
+  if(a==="done-next"){guard(function(){return finishDone(true)});return}
   if(a==="cmt-send"){guard(sendCmt);return}
   if(a==="cal"){var cl=item(+id);if(!cl)return;var ct=calInfo(cl);
     modal('<h3>Add to calendar</h3><p class="sub">'+h(ct.title)+'<br>'+h(when(cl.next))+(cl.time?" \u00b7 "+h(cl.time):" (all day)")+'</p>'
