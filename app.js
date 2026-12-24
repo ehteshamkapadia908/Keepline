@@ -212,6 +212,7 @@ function b64u(s){var p="=".repeat((4-s.length%4)%4),b=(s+p).replace(/-/g,"+").re
 async function swReg(){if(!("serviceWorker" in navigator))return null;try{return await navigator.serviceWorker.register("sw.js")}catch(e){return null}}
 async function pushSub(){var r=await swReg();if(!r)return null;await navigator.serviceWorker.ready;return await r.pushManager.getSubscription()}
 async function savePushSub(sub){var j=sub.toJSON();var r=await sb.from("push_subs").upsert({endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth,role:S.role,ua:(navigator.userAgent||"").slice(0,200)},{onConflict:"endpoint"});if(r.error)throw r.error}
+function sameKey(sub,key){try{var k=sub.options&&sub.options.applicationServerKey;if(!k)return false;var u=new Uint8Array(k),s="";for(var i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")===key}catch(e){return false}}
 async function pushEnable(){
   if(!pushOK())throw new Error(isIOS()&&!isStandalone()?"On iPhone, first add Keepline to your Home Screen, then open it from there.":"This browser does not support notifications.");
   var perm=Notification.permission==="granted"?"granted":await Notification.requestPermission();
@@ -219,13 +220,14 @@ async function pushEnable(){
   var reg=await swReg();if(!reg)throw new Error("Could not start the notification service.");await navigator.serviceWorker.ready;
   var kr=await fetch(FN+"?action=pubkey");if(!kr.ok)throw new Error("The notification service is not ready yet.");var key=(await kr.json()).key;
   var sub=await reg.pushManager.getSubscription();
+  if(sub&&!sameKey(sub,key)){try{await sub.unsubscribe()}catch(e){}sub=null}
   if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(key)});
   await savePushSub(sub);S.pushOn=true;
 }
 async function pushDisable(){var sub=await pushSub();if(sub){try{await sb.from("push_subs").delete().eq("endpoint",sub.endpoint)}catch(e){}try{await sub.unsubscribe()}catch(e){}}S.pushOn=false}
 async function pushInit(){
   if(!pushOK()){S.pushOn=false;render();return}
-  try{var sub=await pushSub();if(sub&&Notification.permission==="granted"){await savePushSub(sub);S.pushOn=true}else S.pushOn=false}catch(e){S.pushOn=false}
+  try{var sub=await pushSub();if(sub&&Notification.permission==="granted"){var okk=true;try{var kr=await fetch(FN+"?action=pubkey");var kj=await kr.json();okk=sameKey(sub,kj.key)}catch(e){}if(okk){await savePushSub(sub);S.pushOn=true}else{try{await sub.unsubscribe()}catch(e){}try{await sb.from("push_subs").delete().eq("endpoint",sub.endpoint)}catch(e){}S.pushOn=false}}else S.pushOn=false}catch(e){S.pushOn=false}
   render();
 }
 function pushDismissed(){try{return Date.now()-(+localStorage.getItem("kl_push_later")||0)<3*864e5}catch(e){return false}}
