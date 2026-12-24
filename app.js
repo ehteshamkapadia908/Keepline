@@ -80,7 +80,7 @@ function ini(n){return n.split(/\s+/).map(function(w){return w[0]}).slice(0,2).j
 function avc(n){var t=0;for(var i=0;i<n.length;i++)t+=n.charCodeAt(i);return AVC[t%AVC.length]}
 function av(n,cls){return '<span class="av '+(cls||"")+'" style="background:'+avc(n)+'">'+h(ini(n))+'</span>'}
 function clone(o){return JSON.parse(JSON.stringify(o))}
-var IC={bell:'<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9zM10 20a2 2 0 0 0 4 0"/>',grid:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18"/>',sync:'<path d="M20 11a8 8 0 0 0-14.5-4M4 4v4h4M4 13a8 8 0 0 0 14.5 4M20 20v-4h-4"/>',left:'<path d="M15 6l-6 6 6 6"/>',right:'<path d="M9 6l6 6-6 6"/>',ext:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6" fill="currentColor"/>',
+var IC={list:'<path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',bell:'<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9zM10 20a2 2 0 0 0 4 0"/>',grid:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18"/>',sync:'<path d="M20 11a8 8 0 0 0-14.5-4M4 4v4h4M4 13a8 8 0 0 0 14.5 4M20 20v-4h-4"/>',left:'<path d="M15 6l-6 6 6 6"/>',right:'<path d="M9 6l6 6-6 6"/>',ext:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6" fill="currentColor"/>',
  pulse:'<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
  star:'<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9 6.8 19.7l1-5.9L3.5 9.7l5.9-.8z"/>',
  check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
@@ -187,7 +187,7 @@ async function loadAll(keepDraft){
   S.saved=c&&c.payload?shape(c.payload):null;
   S.submittedAt=c&&c.submitted_at?c.submitted_at:null;
   if(!(keepDraft&&wasDirty))S.today=clone(S.saved||blank());
-  try{await loadNotifs()}catch(e){} if(S.view==="perf")await loadHist();
+  try{await loadNotifs()}catch(e){} try{await loadCL()}catch(e){} if(S.view==="perf")await loadHist();
   if(!S._setLoaded){S._setLoaded=1;await loadSheetSetting()}
 }
 async function loadHist(){
@@ -259,8 +259,8 @@ function pushModal(){
 }
 
 /* ---------- notification feed ---------- */
-var NK={checkin:["Daily update","chart"],cm:["Comment","chat"],flag:["Flag","flag"],req:["Approval","check"],fx:["Meeting","cal"],it:["Meeting","cal"]};
-function nkind(t){t=t||"";var ks=["checkin","cm","flag","req","fx","it"];for(var i=0;i<ks.length;i++)if(t.indexOf(ks[i])===0)return ks[i];return "x"}
+var NK={checkin:["Daily update","chart"],cm:["Comment","chat"],flag:["Flag","flag"],req:["Approval","check"],fx:["Meeting","cal"],it:["Meeting","cal"],ck:["Checklist","list"]};
+function nkind(t){t=t||"";var ks=["checkin","cm","flag","req","fx","it","ck"];for(var i=0;i<ks.length;i++)if(t.indexOf(ks[i])===0)return ks[i];return "x"}
 function nmeta(n){return NK[nkind(n.tag)]||["Notification","bell"]}
 function nSeen(){try{return +localStorage.getItem("kl_nseen_"+S.role)||0}catch(e){return 0}}
 function nSetSeen(x){try{localStorage.setItem("kl_nseen_"+S.role,String(x))}catch(e){}}
@@ -273,7 +273,7 @@ function nRow(n,prev){var m=nmeta(n);return '<button class="nrow'+(n.id>prev?" n
 function nDropRender(){var d=document.getElementById("ndrop");if(!d)return;var l=S.notifs||[],p=S.nPrev||0;d.querySelector(".nlist").innerHTML=l.length?l.slice(0,15).map(function(n){return nRow(n,p)}).join(""):'<div class="nempty">'+ic("bell",24)+'<b>Nothing yet</b><span>Updates, comments and reminders will show up here.</span></div>'}
 function nDropClose(){var w=document.getElementById("nwrap");if(w)w.remove()}
 function nDropOpen(){nDropClose();var l=S.notifs||[];S.nPrev=nSeen();if(l.length)nSetSeen(l[0].id);var w=document.createElement("div");w.id="nwrap";w.innerHTML='<div class="nscrim" data-act="n-close"></div><div id="ndrop" class="ndrop" role="dialog" aria-label="Notifications"><div class="nhead"><b>Notifications</b><button data-act="n-settings">Settings</button></div><div class="nlist"></div></div>';document.body.appendChild(w);nDropRender();render()}
-function nGo(k){var c=S.role==="ceo";if(k==="fx"||k==="it")return {l:"Open calendar",v:"cal"};if(k==="checkin"||k==="req")return c?{l:k==="req"?"Review update":"Open Pulse",v:"pulse"}:(k==="req"?{l:"Open check-in",v:"today"}:null);if(k==="cm"||k==="flag")return {l:"Open Important",v:"items"};return null}
+function nGo(k){var c=S.role==="ceo";if(k==="fx"||k==="it")return {l:"Open calendar",v:"cal"};if(k==="checkin"||k==="req")return c?{l:k==="req"?"Review update":"Open Pulse",v:"pulse"}:(k==="req"?{l:"Open check-in",v:"today"}:null);if(k==="ck")return {l:"Open checklist",v:"ck"};if(k==="cm"||k==="flag")return {l:"Open Important",v:"items"};return null}
 function nDrawerClose(){var w=document.getElementById("ndraw");if(w){w.classList.remove("on");setTimeout(function(){w.remove()},230)}}
 function nDrawer(id){var n=(S.notifs||[]).filter(function(x){return x.id===id})[0];if(!n)return;nDropClose();var o=document.getElementById("ndraw");if(o)o.remove();var k=nkind(n.tag),m=nmeta(n),g=nGo(k);
   var more=(S.notifs||[]).filter(function(x){return x.id!==n.id&&nkind(x.tag)===k}).slice(0,4);
@@ -282,6 +282,47 @@ function nDrawer(id){var n=(S.notifs||[]).filter(function(x){return x.id===id})[
    +'<div class="ndb"><p>'+h(n.body)+'</p><div class="ndmeta">'+h(nFull(n.created_at))+'</div>'+(more.length?'<h4>Earlier</h4>'+more.map(function(x){return nRow(x,nSeen())}).join(""):'')+'</div>'
    +'<div class="ndf">'+(g?'<button class="btn accent" data-act="n-go" data-k="'+k+'">'+h(g.l)+'</button>':'')+'<button class="btn ghost" data-act="n-dclose">Close</button></div></aside>';
   document.body.appendChild(w);requestAnimationFrame(function(){w.classList.add("on")})}
+/* ---------- checklist ---------- */
+function ckItem(id){var f=null;(S.cl||[]).forEach(function(l){l.items.forEach(function(i){if(i.id===id)f=i})});return f}
+function ckBadge(){if(S.role!=="keeper")return "";var n=0;(S.cl||[]).forEach(function(l){if(l.status==="open"&&diff(l.due)<=0)l.items.forEach(function(i){if(!i.done)n++})});return n?'<i class="nbadge">'+(n>9?"9+":n)+'</i>':''}
+async function loadCL(){var a=await sb.from("cl_lists").select("*").order("due",{ascending:true}).order("id",{ascending:true});var b=await sb.from("cl_items").select("*").order("pos").order("id");if(a.error||b.error)return;S.cl=(a.data||[]).map(function(l){l.items=(b.data||[]).filter(function(i){return i.list_id===l.id});return l});if(document.getElementById("ckdraw"))ckRender()}
+function ckItemHTML(it,ceo,open){
+  var chk=ceo?'<span class="ckbox'+(it.done?' on':'')+'">'+(it.done?ic("check",14,2.6):'')+'</span>':'<button class="ckbox'+(it.done?' on':'')+'" data-act="ck-tick" data-id="'+it.id+'"'+(open?'':' disabled')+' aria-label="Mark done">'+(it.done?ic("check",14,2.6):'')+'</button>';
+  var fl=it.flagged?'<div class="ckflagnote">'+ic("flag",13)+h(it.flag_note||(ceo?"Flagged":CEO()+" flagged this"))+'</div>':'';
+  var act=ceo?'<button class="ckflagbtn'+(it.flagged?' on':'')+'" data-act="'+(it.flagged?'ck-unflag':'ck-flag')+'" data-id="'+it.id+'" aria-label="'+(it.flagged?'Clear flag':'Flag this task')+'" title="'+(it.flagged?'Clear flag':'Flag this task')+'">'+ic("flag",15)+'</button>':'';
+  var ff=(ceo&&S.ckFlag===it.id)?'<div class="ckflagform"><input id="ckfn" maxlength="140" placeholder="What is missing? (optional)"><button class="btn accent small" data-act="ck-flag-ok" data-id="'+it.id+'">Flag</button><button class="btn ghost small" data-act="ck-flag-x">Cancel</button></div>':'';
+  return '<div class="ckit'+(it.done?' done':'')+(it.flagged?' flagged':'')+'">'+chk+'<div class="ckt"><span>'+h(it.body)+'</span>'+fl+ff+'</div>'+act+'</div>';
+}
+function ckListHTML(l,ceo){
+  var n=l.items.length,d=l.items.filter(function(i){return i.done}).length,open=l.status==="open",od=open&&diff(l.due)<0;
+  var chip='<span class="chip '+(od?'c-bad':(open?'s-talk':'c-good'))+'">'+h(when(l.due))+'</span>';
+  var foot;
+  if(ceo)foot='<div class="ckfoot"><span class="muted">'+(open?'Waiting for '+h(KEEPER()):'Sent by '+h(KEEPER())+(l.submitted_at?' \u00b7 '+h(clock(l.submitted_at)):''))+'</span><button class="btn ghost small" data-act="ck-del" data-id="'+l.id+'">Delete</button></div>';
+  else if(open)foot='<div class="ckfoot"><button class="btn accent small" data-act="ck-send" data-id="'+l.id+'">'+(d===n?'Send to '+h(CEO()):'Send to '+h(CEO())+' ('+d+'/'+n+')')+'</button></div>';
+  else foot='<div class="ckfoot"><span class="muted">Sent to '+h(CEO())+(l.submitted_at?' \u00b7 '+h(clock(l.submitted_at)):'')+'</span></div>';
+  return '<section class="cklist"><div class="ckh"><div><b>'+h(l.title||"Checklist")+'</b><small>'+d+' of '+n+' done</small></div>'+chip+'</div><div class="ckbar"><i style="width:'+(n?Math.round(d*100/n):0)+'%"></i></div>'
+    +l.items.map(function(i){return ckItemHTML(i,ceo,open&&!ceo)}).join("")+foot+'</section>';
+}
+function ckComposer(){
+  if(!S.ckNew)return '<button class="btn accent ckadd" data-act="ck-new">'+ic("plus",16)+'New checklist</button>';
+  var dr=S.ckDraft||{},due=dr.d||todayISO(),tm=new Date(Date.now()+864e5),tmi=tm.getFullYear()+"-"+pad(tm.getMonth()+1)+"-"+pad(tm.getDate());
+  return '<div class="ckcomp"><label for="cktitle">Title (optional)</label><input id="cktitle" maxlength="80" placeholder="e.g. Friday follow-ups" value="'+h(dr.t||"")+'">'
+   +'<label for="ckdue">Due</label><div class="ckdue"><input id="ckdue" type="date" value="'+h(due)+'"><button class="btn ghost small" data-act="ck-due" data-d="'+todayISO()+'">Today</button><button class="btn ghost small" data-act="ck-due" data-d="'+tmi+'">Tomorrow</button></div>'
+   +'<label for="ckitems">Tasks, one per line</label><textarea id="ckitems" rows="5" placeholder="Call the supplier&#10;Send the revised quote&#10;Update the tracker">'+h(dr.i||"")+'</textarea>'
+   +'<div class="macts"><button class="btn ghost" data-act="ck-newx">Cancel</button><button class="btn accent" data-act="ck-sendnew">Send to '+h(KEEPER())+'</button></div></div>';
+}
+function ckDraftSave(){var t=document.getElementById("cktitle");if(t)S.ckDraft={t:t.value,d:document.getElementById("ckdue").value,i:document.getElementById("ckitems").value}}
+function ckRender(){
+  var w=document.getElementById("ckdraw");if(!w)return;var a=document.activeElement;if(a&&w.contains(a)&&/INPUT|TEXTAREA/.test(a.tagName))return;
+  ckDraftSave();var ceo=S.role==="ceo",ls=S.cl||[];
+  var act=ls.filter(function(l){return l.status==="open"}),sent=ls.filter(function(l){return l.status!=="open"}).sort(function(x,y){return Date.parse(y.due)-Date.parse(x.due)}).slice(0,6);
+  var body=(ceo?ckComposer():'')+(act.length?act.map(function(l){return ckListHTML(l,ceo)}).join(""):'<div class="nempty">'+ic("check",24)+'<b>'+(ceo?"No open checklists":"You are all caught up")+'</b><span>'+(ceo?"Create one and it goes straight to "+h(KEEPER())+".":"New checklists from "+h(CEO())+" will show up here.")+'</span></div>')+(sent.length?'<h4>Sent</h4>'+sent.map(function(l){return ckListHTML(l,ceo)}).join(""):'');
+  w.querySelector(".ckbody").innerHTML=body;
+}
+function ckClose(){var w=document.getElementById("ckdraw");if(w){w.classList.remove("on");setTimeout(function(){w.remove()},230)}}
+function ckOpen(){nDropClose();var o=document.getElementById("ckdraw");if(o)o.remove();var w=document.createElement("div");w.id="ckdraw";
+  w.innerHTML='<div class="nscrim" data-act="ck-close"></div><aside class="ndrawer" role="dialog" aria-modal="true" aria-label="Checklist"><div class="ndh"><span class="nic big">'+ic("list",20)+'</span><div><small>'+(S.role==="ceo"?"Tasks for "+h(KEEPER()):"From "+h(CEO()))+'</small><b>Checklist</b></div><button class="circ" data-act="ck-close" aria-label="Close">'+ic("x",17)+'</button></div><div class="ndb ckbody"></div></aside>';
+  document.body.appendChild(w);ckRender();requestAnimationFrame(function(){w.classList.add("on")})}
 /* ---------- login / boot ---------- */
 function roleOf(email){email=(email||"").toLowerCase();return email===EMAIL.ceo?"ceo":(email===EMAIL.keeper?"keeper":null)}
 async function enter(session){
@@ -321,7 +362,7 @@ function header(){
   var nm=ceo?CEO():KEEPER();
   return '<div class="top"><div class="logo"><img src="'+LOGO+'" alt="Keepline"></div>'
    +'<nav class="nav" aria-label="Sections">'+nav+'</nav>'
-   +'<div class="right"><button class="tbell'+(S.pushOn?'':' off')+'" data-act="n-open" aria-label="Notifications" title="Notifications">'+ic("bell",18)+nBadge()+'</button><div class="user"><span class="av" style="background:'+(ceo?"#F26A1B":"#2F7BF5")+'">'+h(ini(nm))+'</span><div><b>'+h(nm)+'</b>'+(nm===(ceo?"CEO":"Operator")?'':'<small>'+(ceo?"CEO":"Operator")+'</small>')+'</div></div>'
+   +'<div class="right"><button class="tbell tck" data-act="ck-open" aria-label="Checklist" title="Checklist">'+ic("list",18)+ckBadge()+'</button><button class="tbell'+(S.pushOn?'':' off')+'" data-act="n-open" aria-label="Notifications" title="Notifications">'+ic("bell",18)+nBadge()+'</button><div class="user"><span class="av" style="background:'+(ceo?"#F26A1B":"#2F7BF5")+'">'+h(ini(nm))+'</span><div><b>'+h(nm)+'</b>'+(nm===(ceo?"CEO":"Operator")?'':'<small>'+(ceo?"CEO":"Operator")+'</small>')+'</div></div>'
    +'<button class="circ signout" data-act="signout" aria-label="Sign out" title="Sign out">'+ic("out",17)+'</button></div></div>';
 }
 
@@ -856,12 +897,25 @@ document.addEventListener("click",function(e){
      +'<div class="calopts"><a class="btn accent" href="'+h(gcalUrl(cl))+'" target="_blank" rel="noopener">'+ic("cal",17)+'Google Calendar</a>'
      +'<a class="btn ghost" href="'+icsUrl(cl)+'" download="keepline-event.ics">'+ic("arrow",16)+'Apple or Outlook (.ics)</a></div>'
      +'<div class="macts"><button class="btn ghost" data-act="close">Close</button></div>');return}
-   if(a==="n-open"){if(document.getElementById("nwrap"))nDropClose();else nDropOpen();return}
+   if(a==="ck-open"){ckOpen();return}
+  if(a==="ck-close"){ckClose();return}
+  if(a==="ck-new"){S.ckNew=true;S.ckDraft=null;ckRender();return}
+  if(a==="ck-newx"){S.ckNew=false;S.ckDraft=null;ckRender();return}
+  if(a==="ck-due"){var di=document.getElementById("ckdue");if(di)di.value=el.getAttribute("data-d");ckDraftSave();return}
+  if(a==="ck-sendnew"){guard(async function(){ckDraftSave();var dr=S.ckDraft||{};var lines=(dr.i||"").split(/\n/).map(function(x){return x.trim()}).filter(Boolean);if(!lines.length){toast("Add at least one task.");return}if(!dr.d){toast("Pick a due date.");return}var r=await sb.rpc("cl_send",{p_due:dr.d,p_title:dr.t||"",p_items:lines});if(r.error)throw r.error;S.ckNew=false;S.ckDraft=null;await loadCL();ckRender();toast("Checklist sent to "+KEEPER()+".")});return}
+  if(a==="ck-tick"){var it0=ckItem(+id);if(!it0)return;it0.done=!it0.done;it0.done_at=it0.done?new Date().toISOString():null;ckRender();render();guard(async function(){var r=await sb.from("cl_items").update({done:it0.done,done_at:it0.done_at}).eq("id",it0.id);if(r.error)throw r.error});return}
+  if(a==="ck-send"){guard(async function(){var r=await sb.from("cl_lists").update({status:"submitted",submitted_at:new Date().toISOString()}).eq("id",+id);if(r.error)throw r.error;await loadCL();ckRender();render();toast("Sent to "+CEO()+".")});return}
+  if(a==="ck-flag"){S.ckFlag=+id;ckRender();setTimeout(function(){var i=document.getElementById("ckfn");if(i)i.focus()},40);return}
+  if(a==="ck-flag-x"){S.ckFlag=null;ckRender();return}
+  if(a==="ck-flag-ok"){guard(async function(){var nt=(document.getElementById("ckfn")||{}).value||"";var r=await sb.from("cl_items").update({flagged:true,flag_note:nt.trim()||null}).eq("id",+id);if(r.error)throw r.error;S.ckFlag=null;await loadCL();var ae=document.activeElement;if(ae&&ae.blur)ae.blur();ckRender();toast("Flagged. "+KEEPER()+" has been notified.")});return}
+  if(a==="ck-unflag"){guard(async function(){var r=await sb.from("cl_items").update({flagged:false,flag_note:null}).eq("id",+id);if(r.error)throw r.error;await loadCL();ckRender()});return}
+  if(a==="ck-del"){if(!confirm("Delete this checklist?"))return;guard(async function(){var r=await sb.from("cl_lists").delete().eq("id",+id);if(r.error)throw r.error;await loadCL();ckRender()});return}
+  if(a==="n-open"){if(document.getElementById("nwrap"))nDropClose();else nDropOpen();return}
   if(a==="n-close"){nDropClose();return}
   if(a==="n-view"){nDrawer(+id);return}
   if(a==="n-dclose"){nDrawerClose();return}
   if(a==="n-settings"){nDropClose();pushModal();return}
-  if(a==="n-go"){var g0=nGo(el.getAttribute("data-k"));nDrawerClose();if(!g0)return;if(g0.v==="cal"){openCal();return}S.view=g0.v;render();return}
+  if(a==="n-go"){var g0=nGo(el.getAttribute("data-k"));nDrawerClose();if(!g0)return;if(g0.v==="cal"){openCal();return}if(g0.v==="ck"){ckOpen();return}S.view=g0.v;render();return}
   if(a==="push-open"){pushModal();return}
   if(a==="push-later"){try{localStorage.setItem("kl_push_later",String(Date.now()))}catch(e){}render();return}
   if(a==="push-on"){guard(async function(){await pushEnable();closeModal();render();toast("Notifications are on for this device.")});return}
@@ -916,7 +970,8 @@ document.addEventListener("change",function(e){
   setVal(i.getAttribute("data-g"),i.getAttribute("data-id"),i.getAttribute("data-f"),parseInt(i.value,10));render();
 });
 document.addEventListener("keydown",function(e){
-  if(e.key==="Escape"){nDropClose();nDrawerClose();closeModal()}
+  if(e.key==="Escape"){nDropClose();nDrawerClose();ckClose();closeModal()}
+  if(e.key==="Enter"&&e.target&&e.target.id==="ckfn"){var fb=document.querySelector('[data-act="ck-flag-ok"]');if(fb)fb.click()}
   if(e.key==="Enter"&&e.target&&e.target.id==="pw")doLogin();
   if(e.key==="Enter"&&!e.shiftKey&&e.target&&e.target.id==="thin"){e.preventDefault();guard(sendCmt)}
 });
