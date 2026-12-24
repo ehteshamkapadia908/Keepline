@@ -74,7 +74,7 @@ var DOWL=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"
 function dp(s){var d=new Date(Date.parse(s));return {dow:DOW[d.getUTCDay()],day:d.getUTCDate(),mon:MON[d.getUTCMonth()]}}
 function fmt(s){var p=dp(s);return p.dow.charAt(0)+p.dow.slice(1).toLowerCase()+" "+p.day+" "+p.mon}
 function when(s){if(!s)return "No date";var n=diff(s);if(n<0)return Math.abs(n)+(Math.abs(n)===1?" day":" days")+" overdue";if(n===0)return "Today";if(n===1)return "Tomorrow";return fmt(s)}
-function longToday(){var d=new Date();return DOWL[d.getDay()].slice(0,3)+", "+d.getDate()+" "+MONL[d.getMonth()]+" "+d.getFullYear()}
+function longToday(){var d=new Date();return DOWL[d.getDay()].slice(0,3)+", "+d.getDate()+" "+MON[d.getMonth()]+" "+d.getFullYear()}
 function clock(iso){var d=new Date(iso),hh=d.getHours(),m=d.getMinutes(),ap=hh>=12?"pm":"am";hh=hh%12||12;return hh+":"+pad(m)+" "+ap}
 function ini(n){return n.split(/\s+/).map(function(w){return w[0]}).slice(0,2).join("").toUpperCase()}
 function avc(n){var t=0;for(var i=0;i<n.length;i++)t+=n.charCodeAt(i);return AVC[t%AVC.length]}
@@ -187,7 +187,7 @@ async function loadAll(keepDraft){
   S.saved=c&&c.payload?shape(c.payload):null;
   S.submittedAt=c&&c.submitted_at?c.submitted_at:null;
   if(!(keepDraft&&wasDirty))S.today=clone(S.saved||blank());
-  if(S.view==="perf")await loadHist();
+  try{await loadNotifs()}catch(e){} if(S.view==="perf")await loadHist();
   if(!S._setLoaded){S._setLoaded=1;await loadSheetSetting()}
 }
 async function loadHist(){
@@ -258,6 +258,30 @@ function pushModal(){
   }
 }
 
+/* ---------- notification feed ---------- */
+var NK={checkin:["Daily update","chart"],cm:["Comment","chat"],flag:["Flag","flag"],req:["Approval","check"],fx:["Meeting","cal"],it:["Meeting","cal"]};
+function nkind(t){t=t||"";var ks=["checkin","cm","flag","req","fx","it"];for(var i=0;i<ks.length;i++)if(t.indexOf(ks[i])===0)return ks[i];return "x"}
+function nmeta(n){return NK[nkind(n.tag)]||["Notification","bell"]}
+function nSeen(){try{return +localStorage.getItem("kl_nseen_"+S.role)||0}catch(e){return 0}}
+function nSetSeen(x){try{localStorage.setItem("kl_nseen_"+S.role,String(x))}catch(e){}}
+function nUnread(){var s=nSeen();return (S.notifs||[]).filter(function(n){return n.id>s}).length}
+function nBadge(){var c=nUnread();return c?'<i class="nbadge">'+(c>9?"9+":c)+'</i>':''}
+function nAgo(iso){var d=(Date.now()-Date.parse(iso))/1000;if(d<60)return "Just now";if(d<3600)return Math.floor(d/60)+" min ago";if(d<86400)return Math.floor(d/3600)+" h ago";var x=new Date(iso);return x.getDate()+" "+MON[x.getMonth()]+", "+clock(iso)}
+function nFull(iso){var x=new Date(iso);return DOWL[x.getDay()].slice(0,3)+", "+x.getDate()+" "+MON[x.getMonth()]+" "+x.getFullYear()+" \u00b7 "+clock(iso)}
+async function loadNotifs(){var r=await sb.from("notifs").select("*").order("id",{ascending:false}).limit(40);if(r.error)return;S.notifs=r.data||[];if(document.getElementById("ndrop"))nDropRender()}
+function nRow(n,prev){var m=nmeta(n);return '<button class="nrow'+(n.id>prev?" new":"")+'" data-act="n-view" data-id="'+n.id+'"><span class="nic">'+ic(m[1],16)+'</span><span class="ntx"><b>'+h(n.title||"Keepline")+'</b><span>'+h(clip(n.body,90))+'</span><small>'+h(nAgo(n.created_at))+'</small></span></button>'}
+function nDropRender(){var d=document.getElementById("ndrop");if(!d)return;var l=S.notifs||[],p=S.nPrev||0;d.querySelector(".nlist").innerHTML=l.length?l.slice(0,15).map(function(n){return nRow(n,p)}).join(""):'<div class="nempty">'+ic("bell",24)+'<b>Nothing yet</b><span>Updates, comments and reminders will show up here.</span></div>'}
+function nDropClose(){var w=document.getElementById("nwrap");if(w)w.remove()}
+function nDropOpen(){nDropClose();var l=S.notifs||[];S.nPrev=nSeen();if(l.length)nSetSeen(l[0].id);var w=document.createElement("div");w.id="nwrap";w.innerHTML='<div class="nscrim" data-act="n-close"></div><div id="ndrop" class="ndrop" role="dialog" aria-label="Notifications"><div class="nhead"><b>Notifications</b><button data-act="n-settings">Settings</button></div><div class="nlist"></div></div>';document.body.appendChild(w);nDropRender();render()}
+function nGo(k){var c=S.role==="ceo";if(k==="fx"||k==="it")return {l:"Open calendar",v:"cal"};if(k==="checkin"||k==="req")return c?{l:k==="req"?"Review update":"Open Pulse",v:"pulse"}:(k==="req"?{l:"Open check-in",v:"today"}:null);if(k==="cm"||k==="flag")return {l:"Open Important",v:"items"};return null}
+function nDrawerClose(){var w=document.getElementById("ndraw");if(w){w.classList.remove("on");setTimeout(function(){w.remove()},230)}}
+function nDrawer(id){var n=(S.notifs||[]).filter(function(x){return x.id===id})[0];if(!n)return;nDropClose();var o=document.getElementById("ndraw");if(o)o.remove();var k=nkind(n.tag),m=nmeta(n),g=nGo(k);
+  var more=(S.notifs||[]).filter(function(x){return x.id!==n.id&&nkind(x.tag)===k}).slice(0,4);
+  var w=document.createElement("div");w.id="ndraw";
+  w.innerHTML='<div class="nscrim" data-act="n-dclose"></div><aside class="ndrawer" role="dialog" aria-modal="true" aria-label="Notification"><div class="ndh"><span class="nic big">'+ic(m[1],20)+'</span><div><small>'+h(m[0])+'</small><b>'+h(n.title||"Keepline")+'</b></div><button class="circ" data-act="n-dclose" aria-label="Close">'+ic("x",17)+'</button></div>'
+   +'<div class="ndb"><p>'+h(n.body)+'</p><div class="ndmeta">'+h(nFull(n.created_at))+'</div>'+(more.length?'<h4>Earlier</h4>'+more.map(function(x){return nRow(x,nSeen())}).join(""):'')+'</div>'
+   +'<div class="ndf">'+(g?'<button class="btn accent" data-act="n-go" data-k="'+k+'">'+h(g.l)+'</button>':'')+'<button class="btn ghost" data-act="n-dclose">Close</button></div></aside>';
+  document.body.appendChild(w);requestAnimationFrame(function(){w.classList.add("on")})}
 /* ---------- login / boot ---------- */
 function roleOf(email){email=(email||"").toLowerCase();return email===EMAIL.ceo?"ceo":(email===EMAIL.keeper?"keeper":null)}
 async function enter(session){
@@ -297,7 +321,7 @@ function header(){
   var nm=ceo?CEO():KEEPER();
   return '<div class="top"><div class="logo"><img src="'+LOGO+'" alt="Keepline"></div>'
    +'<nav class="nav" aria-label="Sections">'+nav+'</nav>'
-   +'<div class="right"><button class="tbell'+(S.pushOn?'':' off')+'" data-act="push-open" aria-label="Notifications" title="Notifications">'+ic("bell",18)+'</button><div class="user"><span class="av" style="background:'+(ceo?"#F26A1B":"#2F7BF5")+'">'+h(ini(nm))+'</span><div><b>'+h(nm)+'</b>'+(nm===(ceo?"CEO":"Operator")?'':'<small>'+(ceo?"CEO":"Operator")+'</small>')+'</div></div>'
+   +'<div class="right"><button class="tbell'+(S.pushOn?'':' off')+'" data-act="n-open" aria-label="Notifications" title="Notifications">'+ic("bell",18)+nBadge()+'</button><div class="user"><span class="av" style="background:'+(ceo?"#F26A1B":"#2F7BF5")+'">'+h(ini(nm))+'</span><div><b>'+h(nm)+'</b>'+(nm===(ceo?"CEO":"Operator")?'':'<small>'+(ceo?"CEO":"Operator")+'</small>')+'</div></div>'
    +'<button class="circ signout" data-act="signout" aria-label="Sign out" title="Sign out">'+ic("out",17)+'</button></div></div>';
 }
 
@@ -362,7 +386,7 @@ async function syncSheet(){
   S.sheet.rows=parseCSV(t);S.sheet.at=new Date().toISOString();sheetModal();
 }
 function titlebar(t,extra){
-  return '<div class="titlebar"><h1>'+t+'</h1><div class="tools">'+(extra||"")+'<button class="tcal" data-act="cal-open">'+ic("cal",17)+'Calendar</button><span class="pill"><span class="dot">'+ic("cal",17)+'</span>'+h(longToday())+'</span></div></div>';
+  return '<div class="titlebar"><h1>'+t+'</h1><div class="tools">'+(extra||"")+'<button class="tcal datebtn" data-act="cal-open" title="Open calendar" aria-label="Open calendar">'+ic("cal",17)+h(longToday())+'</button></div></div>';
 }
 /* ---------- day mood ---------- */
 function moodIcon(k){
@@ -832,7 +856,13 @@ document.addEventListener("click",function(e){
      +'<div class="calopts"><a class="btn accent" href="'+h(gcalUrl(cl))+'" target="_blank" rel="noopener">'+ic("cal",17)+'Google Calendar</a>'
      +'<a class="btn ghost" href="'+icsUrl(cl)+'" download="keepline-event.ics">'+ic("arrow",16)+'Apple or Outlook (.ics)</a></div>'
      +'<div class="macts"><button class="btn ghost" data-act="close">Close</button></div>');return}
-   if(a==="push-open"){pushModal();return}
+   if(a==="n-open"){if(document.getElementById("nwrap"))nDropClose();else nDropOpen();return}
+  if(a==="n-close"){nDropClose();return}
+  if(a==="n-view"){nDrawer(+id);return}
+  if(a==="n-dclose"){nDrawerClose();return}
+  if(a==="n-settings"){nDropClose();pushModal();return}
+  if(a==="n-go"){var g0=nGo(el.getAttribute("data-k"));nDrawerClose();if(!g0)return;if(g0.v==="cal"){openCal();return}S.view=g0.v;render();return}
+  if(a==="push-open"){pushModal();return}
   if(a==="push-later"){try{localStorage.setItem("kl_push_later",String(Date.now()))}catch(e){}render();return}
   if(a==="push-on"){guard(async function(){await pushEnable();closeModal();render();toast("Notifications are on for this device.")});return}
   if(a==="push-off"){guard(async function(){await pushDisable();closeModal();render();toast("Notifications are off for this device.")});return}
@@ -886,7 +916,7 @@ document.addEventListener("change",function(e){
   setVal(i.getAttribute("data-g"),i.getAttribute("data-id"),i.getAttribute("data-f"),parseInt(i.value,10));render();
 });
 document.addEventListener("keydown",function(e){
-  if(e.key==="Escape")closeModal();
+  if(e.key==="Escape"){nDropClose();nDrawerClose();closeModal()}
   if(e.key==="Enter"&&e.target&&e.target.id==="pw")doLogin();
   if(e.key==="Enter"&&!e.shiftKey&&e.target&&e.target.id==="thin"){e.preventDefault();guard(sendCmt)}
 });
