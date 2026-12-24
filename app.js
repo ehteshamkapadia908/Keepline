@@ -295,7 +295,7 @@ function header(){
   var nm=ceo?CEO():KEEPER();
   return '<div class="top"><div class="logo"><img src="'+LOGO+'" alt="Keepline"></div>'
    +'<nav class="nav" aria-label="Sections">'+nav+'</nav>'
-   +'<div class="right"><div class="user"><span class="av" style="background:'+(ceo?"#F26A1B":"#2F7BF5")+'">'+h(ini(nm))+'</span><div><b>'+h(nm)+'</b>'+(nm===(ceo?"CEO":"Operator")?'':'<small>'+(ceo?"CEO":"Operator")+'</small>')+'</div></div>'
+   +'<div class="right"><button class="tbell'+(S.pushOn?'':' off')+'" data-act="push-open" aria-label="Notifications" title="Notifications">'+ic("bell",18)+'</button><div class="user"><span class="av" style="background:'+(ceo?"#F26A1B":"#2F7BF5")+'">'+h(ini(nm))+'</span><div><b>'+h(nm)+'</b>'+(nm===(ceo?"CEO":"Operator")?'':'<small>'+(ceo?"CEO":"Operator")+'</small>')+'</div></div>'
    +'<button class="circ signout" data-act="signout" aria-label="Sign out" title="Sign out">'+ic("out",17)+'</button></div></div>';
 }
 
@@ -360,7 +360,7 @@ async function syncSheet(){
   S.sheet.rows=parseCSV(t);S.sheet.at=new Date().toISOString();sheetModal();
 }
 function titlebar(t,extra){
-  return '<div class="titlebar"><h1>'+t+'</h1><div class="tools">'+(extra||"")+'<button class="tbell'+(S.pushOn?'':' off')+'" data-act="push-open" aria-label="Notifications" title="Notifications">'+ic("bell",18)+'</button><button class="tcal" data-act="cal-open">'+ic("cal",17)+'Calendar</button><span class="pill"><span class="dot">'+ic("cal",17)+'</span>'+h(longToday())+'</span></div></div>';
+  return '<div class="titlebar"><h1>'+t+'</h1><div class="tools">'+(extra||"")+'<button class="tcal" data-act="cal-open">'+ic("cal",17)+'Calendar</button><span class="pill"><span class="dot">'+ic("cal",17)+'</span>'+h(longToday())+'</span></div></div>';
 }
 /* ---------- day mood ---------- */
 function moodIcon(k){
