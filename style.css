@@ -494,3 +494,38 @@ ol.pushlist{padding-left:22px}
 .ndb h4{margin:22px 0 6px;font-size:13px;color:#8a8a85;font-weight:600}
 .ndf{display:flex;gap:10px;justify-content:flex-end;padding:14px 20px;border-top:1px solid #eee}
 .datebtn{white-space:nowrap}
+
+/* check1 */
+#ckdraw .nscrim{position:fixed;inset:0;z-index:80;background:rgba(20,20,20,.28);opacity:0;transition:opacity .2s}
+#ckdraw.on .nscrim{opacity:1}
+#ckdraw.on .ndrawer{transform:none}
+.ckadd{width:100%;justify-content:center;margin:4px 0 14px}
+.ckcomp{background:#F6F6F4;border-radius:16px;padding:14px;margin:4px 0 16px;display:flex;flex-direction:column;gap:6px}
+.ckcomp label{font-size:12px;font-weight:600;color:#6b6b66;margin-top:4px}
+.ckcomp input,.ckcomp textarea{width:100%;border:1px solid #E4E3DF;border-radius:12px;padding:10px 12px;font:inherit;background:#fff;color:inherit;resize:vertical}
+.ckdue{display:flex;gap:8px;align-items:center}
+.ckdue input{flex:1;min-width:0}
+.cklist{border:1px solid #ECEBE7;border-radius:18px;padding:14px;margin:0 0 14px}
+.ckh{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.ckh b{font-size:15px}
+.ckh small{display:block;font-size:12px;color:#8a8a85;margin-top:2px}
+.ckbar{height:6px;border-radius:3px;background:#EFEEEA;margin:10px 0 6px;overflow:hidden}
+.ckbar i{display:block;height:100%;background:#F26A1B;border-radius:3px;transition:width .25s}
+.ckit{display:flex;align-items:flex-start;gap:10px;padding:9px 0;border-top:1px solid #F1F0ED}
+.ckit:first-of-type{border-top:0}
+.ckbox{flex:none;width:22px;height:22px;border-radius:7px;border:2px solid #CFCEC9;background:#fff;display:grid;place-items:center;padding:0;cursor:pointer;color:#fff;margin-top:1px}
+.ckbox.on{background:#F26A1B;border-color:#F26A1B}
+.ckbox:disabled{cursor:default;opacity:.7}
+span.ckbox{cursor:default}
+.ckt{flex:1;min-width:0;font-size:14px;line-height:1.4}
+.ckit.done .ckt>span{color:#8a8a85;text-decoration:line-through}
+.ckflagnote{display:flex;gap:6px;align-items:center;margin-top:4px;font-size:12px;font-weight:600;color:#C0392B}
+.ckit.flagged .ckbox:not(.on){border-color:#E5584D}
+.ckflagbtn{flex:none;border:0;background:none;color:#B5B4AF;width:30px;height:30px;border-radius:50%;cursor:pointer;display:grid;place-items:center;padding:0}
+.ckflagbtn:hover{background:#F1F0ED;color:#E5584D}
+.ckflagbtn.on{color:#fff;background:#E5584D}
+.ckflagform{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.ckflagform input{flex:1;min-width:140px;border:1px solid #E4E3DF;border-radius:10px;padding:7px 10px;font:inherit;font-size:13px}
+.ckfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;padding-top:10px;border-top:1px solid #F1F0ED;font-size:13px}
+.ckfoot .btn.accent{margin-left:auto}
+.tbell.tck{margin-right:8px}
