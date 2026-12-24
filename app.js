@@ -80,7 +80,7 @@ function ini(n){return n.split(/\s+/).map(function(w){return w[0]}).slice(0,2).j
 function avc(n){var t=0;for(var i=0;i<n.length;i++)t+=n.charCodeAt(i);return AVC[t%AVC.length]}
 function av(n,cls){return '<span class="av '+(cls||"")+'" style="background:'+avc(n)+'">'+h(ini(n))+'</span>'}
 function clone(o){return JSON.parse(JSON.stringify(o))}
-var IC={grid:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18"/>',sync:'<path d="M20 11a8 8 0 0 0-14.5-4M4 4v4h4M4 13a8 8 0 0 0 14.5 4M20 20v-4h-4"/>',left:'<path d="M15 6l-6 6 6 6"/>',right:'<path d="M9 6l6 6-6 6"/>',ext:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6" fill="currentColor"/>',
+var IC={bell:'<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9zM10 20a2 2 0 0 0 4 0"/>',grid:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18"/>',sync:'<path d="M20 11a8 8 0 0 0-14.5-4M4 4v4h4M4 13a8 8 0 0 0 14.5 4M20 20v-4h-4"/>',left:'<path d="M15 6l-6 6 6 6"/>',right:'<path d="M9 6l6 6-6 6"/>',ext:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6" fill="currentColor"/>',
  pulse:'<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
  star:'<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9 6.8 19.7l1-5.9L3.5 9.7l5.9-.8z"/>',
  check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
@@ -150,7 +150,7 @@ function status(){
   /* open flags are shown, but they are not counted as things to look at */
   var of=openFlags();
   if(of.length)items.push({txt:of.length+(of.length===1?" flag":" flags")+" open, waiting on "+KEEPER(),cls:"c-gray"});
-  return {items:items,head:n===0?"On track":(n===1?"1 needs attention":n+" need attention"),n:n};
+  return {items:items,head:n===0?"Everything is on track":(n===1?"1 thing to look at":n+" things to look at"),n:n};
 }
 function gauge(pct){
   var N=27,cx=140,cy=136,r=104,on=Math.round(N*Math.min(pct,1)),out="";
@@ -203,6 +203,59 @@ function live(){
 async function guard(fn){
   try{await fn()}catch(e){console.error(e);toast("Could not save: "+(e&&e.message?e.message:"unknown error"));try{await loadAll(true)}catch(x){}render()}
 }
+/* ---------- notifications (web push) ---------- */
+var FN=((window.KEEPLINE_CONFIG&&window.KEEPLINE_CONFIG.SUPABASE_URL)||"").replace(/\/$/,"")+"/functions/v1/send-push";
+function pushOK(){return "serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window}
+function isIOS(){return /iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)}
+function isStandalone(){return (window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true}
+function b64u(s){var p="=".repeat((4-s.length%4)%4),b=(s+p).replace(/-/g,"+").replace(/_/g,"/"),r=atob(b),o=new Uint8Array(r.length);for(var i=0;i<r.length;i++)o[i]=r.charCodeAt(i);return o}
+async function swReg(){if(!("serviceWorker" in navigator))return null;try{return await navigator.serviceWorker.register("sw.js")}catch(e){return null}}
+async function pushSub(){var r=await swReg();if(!r)return null;await navigator.serviceWorker.ready;return await r.pushManager.getSubscription()}
+async function savePushSub(sub){var j=sub.toJSON();var r=await sb.from("push_subs").upsert({endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth,role:S.role,ua:(navigator.userAgent||"").slice(0,200)},{onConflict:"endpoint"});if(r.error)throw r.error}
+async function pushEnable(){
+  if(!pushOK())throw new Error(isIOS()&&!isStandalone()?"On iPhone, first add Keepline to your Home Screen, then open it from there.":"This browser does not support notifications.");
+  var perm=Notification.permission==="granted"?"granted":await Notification.requestPermission();
+  if(perm!=="granted")throw new Error(perm==="denied"?"Notifications are blocked for this site. Allow them in your browser's site settings, then try again.":"Notifications were not allowed.");
+  var reg=await swReg();if(!reg)throw new Error("Could not start the notification service.");await navigator.serviceWorker.ready;
+  var kr=await fetch(FN+"?action=pubkey");if(!kr.ok)throw new Error("The notification service is not ready yet.");var key=(await kr.json()).key;
+  var sub=await reg.pushManager.getSubscription();
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(key)});
+  await savePushSub(sub);S.pushOn=true;
+}
+async function pushDisable(){var sub=await pushSub();if(sub){try{await sb.from("push_subs").delete().eq("endpoint",sub.endpoint)}catch(e){}try{await sub.unsubscribe()}catch(e){}}S.pushOn=false}
+async function pushInit(){
+  if(!pushOK()){S.pushOn=false;render();return}
+  try{var sub=await pushSub();if(sub&&Notification.permission==="granted"){await savePushSub(sub);S.pushOn=true}else S.pushOn=false}catch(e){S.pushOn=false}
+  render();
+}
+function pushDismissed(){try{return Date.now()-(+localStorage.getItem("kl_push_later")||0)<3*864e5}catch(e){return false}}
+function pushCard(){
+  if(!S.role||S.pushOn!==false||pushDismissed())return "";
+  var can=pushOK(),ios=isIOS()&&!isStandalone();
+  if(!can&&!ios)return "";
+  if(can&&Notification.permission==="denied")return "";
+  return '<div class="banner pushcard"><span class="ic">'+ic("bell",18)+'</span><p><b>Get notified on this device</b><br><span>'+(can?'Updates, comments and meeting reminders, even when Keepline is closed.':'On iPhone, add Keepline to your Home Screen to turn on notifications.')+'</span></p>'
+   +'<button class="btn accent small" data-act="'+(can?"push-on":"push-open")+'">'+(can?"Turn on":"How to")+'</button><button class="btn ghost small" data-act="push-later">Not now</button></div>';
+}
+function pushWhat(){
+  var l=S.role==="ceo"?["Operator\u2019s daily update or away note","New comments from the Operator","Updates waiting for your approval","Meeting reminders, 10 minutes before"]:["New comments from the CEO","Flags raised by the CEO","Approved or declined updates","Meeting reminders, 10 minutes before"];
+  return '<ul class="pushlist">'+l.map(function(x){return '<li>'+h(x)+'</li>'}).join("")+'</ul>';
+}
+function pushModal(){
+  var can=pushOK(),body;
+  if(!can){
+    body=isIOS()?'<p class="sub">iPhone only allows notifications for apps added to the Home Screen.</p><ol class="pushlist num"><li>Open Keepline in <b>Safari</b>.</li><li>Tap <b>Share</b>, then <b>Add to Home Screen</b>.</li><li>Open Keepline from your Home Screen and tap the bell.</li></ol>':'<p class="sub">This browser does not support notifications. Try Chrome, Edge, Firefox or Safari.</p>';
+    modal('<h3>Notifications</h3>'+body+'<div class="macts"><button class="btn ghost" data-act="close">Close</button></div>');return;
+  }
+  if(S.pushOn){
+    modal('<h3>Notifications are on</h3><p class="sub">This device will get:</p>'+pushWhat()+'<div class="macts"><button class="btn ghost" data-act="push-off">Turn off</button><button class="btn ghost" data-act="push-test">Send a test</button><button class="btn accent" data-act="close">Done</button></div>');
+  }else if(Notification.permission==="denied"){
+    modal('<h3>Notifications are blocked</h3><p class="sub">Your browser is blocking notifications for this site. Click the lock icon next to the address, set Notifications to Allow, then reload.</p><div class="macts"><button class="btn ghost" data-act="close">Close</button></div>');
+  }else{
+    modal('<h3>Turn on notifications</h3><p class="sub">This device will get:</p>'+pushWhat()+'<div class="macts"><button class="btn ghost" data-act="close">Not now</button><button class="btn accent" data-act="push-on">Turn on</button></div>');
+  }
+}
+
 /* ---------- login / boot ---------- */
 function roleOf(email){email=(email||"").toLowerCase();return email===EMAIL.ceo?"ceo":(email===EMAIL.keeper?"keeper":null)}
 async function enter(session){
@@ -210,7 +263,7 @@ async function enter(session){
   if(!S.role){await sb.auth.signOut();S.loginErr="This account has no access.";S.booting=false;render();return}
   S.view=S.role==="ceo"?"pulse":"today";S.filter="All";
   try{await loadAll(false)}catch(e){S.error="Could not load data: "+(e.message||e)+". Did you run the SQL files in Supabase?"}
-  S.booting=false;render();live();
+  S.booting=false;render();live();pushInit();
 }
 async function doLogin(){
   var pw=document.getElementById("pw").value;
@@ -307,7 +360,52 @@ async function syncSheet(){
   S.sheet.rows=parseCSV(t);S.sheet.at=new Date().toISOString();sheetModal();
 }
 function titlebar(t,extra){
-  return '<div class="titlebar"><h1>'+t+'</h1><div class="tools">'+(extra||"")+'<button class="tcal" data-act="cal-open">'+ic("cal",17)+'Calendar</button><span class="pill"><span class="dot">'+ic("cal",17)+'</span>'+h(longToday())+'</span></div></div>';
+  return '<div class="titlebar"><h1>'+t+'</h1><div class="tools">'+(extra||"")+'<button class="tbell'+(S.pushOn?'':' off')+'" data-act="push-open" aria-label="Notifications" title="Notifications">'+ic("bell",18)+'</button><button class="tcal" data-act="cal-open">'+ic("cal",17)+'Calendar</button><span class="pill"><span class="dot">'+ic("cal",17)+'</span>'+h(longToday())+'</span></div></div>';
+}
+/* ---------- day mood ---------- */
+function moodIcon(k){
+  var sh='<ellipse cx="60" cy="102" rx="30" ry="5" fill="#000" opacity=".10"/>';
+  var face=function(x,y,s){ s=s||"smile";
+    var eyes=s==="sleep"?'<path d="M'+(x-13)+' '+y+' q4 4 8 0M'+(x+5)+' '+y+' q4 4 8 0" stroke="#3A2A20" stroke-width="2.4" fill="none" stroke-linecap="round"/>'
+      :'<ellipse cx="'+(x-9)+'" cy="'+y+'" rx="2.8" ry="3.4" fill="#2E2118"/><ellipse cx="'+(x+9)+'" cy="'+y+'" rx="2.8" ry="3.4" fill="#2E2118"/><circle cx="'+(x-8.2)+'" cy="'+(y-1.2)+'" r="1" fill="#fff"/><circle cx="'+(x+9.8)+'" cy="'+(y-1.2)+'" r="1" fill="#fff"/>';
+    var mouth=s==="worry"?'<path d="M'+(x-4)+' '+(y+9)+' q4 -4 8 0" stroke="#2E2118" stroke-width="2.2" fill="none" stroke-linecap="round"/>'
+      :(s==="sleep"?'<ellipse cx="'+x+'" cy="'+(y+8)+'" rx="2.2" ry="2.6" fill="#2E2118" opacity=".8"/>'
+      :'<path d="M'+(x-5)+' '+(y+6)+' q5 6 10 0" stroke="#2E2118" stroke-width="2.4" fill="none" stroke-linecap="round"/>');
+    return eyes+'<circle cx="'+(x-16)+'" cy="'+(y+6)+'" r="4.2" fill="#FF7A7A" opacity=".45"/><circle cx="'+(x+16)+'" cy="'+(y+6)+'" r="4.2" fill="#FF7A7A" opacity=".45"/>'+mouth};
+  var defs='<defs><radialGradient id="mS" cx=".35" cy=".3" r=".85"><stop offset="0" stop-color="#FFF1A8"/><stop offset=".45" stop-color="#FFC21A"/><stop offset="1" stop-color="#F5870A"/></radialGradient>'
+   +'<linearGradient id="mC" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#CFDDF2"/></linearGradient>'
+   +'<linearGradient id="mR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E9EFFA"/><stop offset="1" stop-color="#9FB3D3"/></linearGradient>'
+   +'<linearGradient id="mD" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5BB4FF"/><stop offset="1" stop-color="#2B7FE0"/></linearGradient>'
+   +'<radialGradient id="mM" cx=".3" cy=".3" r=".9"><stop offset="0" stop-color="#FFF6C9"/><stop offset=".55" stop-color="#FFD960"/><stop offset="1" stop-color="#F2A93B"/></radialGradient></defs>';
+  var rays=function(cx,cy,r1,r2,n){var o="";for(var i=0;i<n;i++){var t=i*2*Math.PI/n,x1=cx+r1*Math.cos(t),y1=cy+r1*Math.sin(t),x2=cx+r2*Math.cos(t),y2=cy+r2*Math.sin(t);o+='<line x1="'+x1.toFixed(1)+'" y1="'+y1.toFixed(1)+'" x2="'+x2.toFixed(1)+'" y2="'+y2.toFixed(1)+'" stroke="#FFB41F" stroke-width="6" stroke-linecap="round"/>'}return o};
+  var cloud=function(dx,dy,fill,sc){return '<g transform="translate('+dx+' '+dy+') scale('+sc+')"><g fill="url(#'+fill+')"><circle cx="38" cy="62" r="19"/><circle cx="62" cy="50" r="25"/><circle cx="85" cy="62" r="19"/><rect x="38" y="62" width="47" height="19" rx="9"/></g>'
+    +'<ellipse cx="62" cy="79" rx="36" ry="5" fill="#6C86B5" opacity=".18"/><ellipse cx="50" cy="40" rx="11" ry="6" fill="#fff" opacity=".75" transform="rotate(-25 50 40)"/></g>'};
+  var body;
+  if(k==="sun")body=sh+'<g>'+rays(60,52,34,43,8)+'</g><circle cx="60" cy="52" r="29" fill="url(#mS)"/><ellipse cx="49" cy="38" rx="10" ry="6" fill="#fff" opacity=".55" transform="rotate(-30 49 38)"/>'+face(60,52,"smile");
+  else if(k==="part")body=sh+'<g>'+rays(84,36,22,29,8)+'</g><circle cx="84" cy="36" r="19" fill="url(#mS)"/><ellipse cx="78" cy="29" rx="6" ry="3.5" fill="#fff" opacity=".55" transform="rotate(-30 78 29)"/>'+cloud(-4,12,"mC",1)+face(58,74,"smile");
+  else if(k==="rain")body=sh+cloud(0,-2,"mR",1)+'<g fill="url(#mD)"><path d="M44 84 q-4 8 0 10 q4 -2 0 -10z"/><path d="M62 88 q-4 8 0 10 q4 -2 0 -10z"/><path d="M80 84 q-4 8 0 10 q4 -2 0 -10z"/></g>'+face(62,64,"worry");
+  else if(k==="sleep")body=sh+cloud(0,4,"mC",1)+face(62,72,"sleep")+'<text x="92" y="30" font-size="14" font-weight="700" fill="#8EA3C7" font-family="sans-serif">z</text><text x="100" y="18" font-size="10" font-weight="700" fill="#B3C2DC" font-family="sans-serif">z</text>';
+  else body=sh+'<path d="M78 24a34 34 0 1 0 22 52 28 28 0 0 1-22-52z" fill="url(#mM)"/><ellipse cx="46" cy="40" rx="8" ry="5" fill="#fff" opacity=".55" transform="rotate(-35 46 40)"/>'+face(56,62,"sleep").replace(/<circle cx="[^"]+" cy="[^"]+" r="4.2"[^>]*\/>/g,"")+'<text x="92" y="30" font-size="13" font-weight="700" fill="#E0A03A" font-family="sans-serif">z</text>';
+  return '<svg class="mood3d" viewBox="0 0 120 110" width="34" height="31" role="img" aria-hidden="true">'+defs+body+'</svg>';
+}
+function dayMood(st,sv,has,away,pct,hasTarget,lt){
+  var hr=new Date().getHours();
+  if(away)return {k:"moon",t:"Quiet day",s:KEEPER()+" is away"+(S.away.back?" until "+fmt(S.away.back):"")+". No outreach expected."};
+  if(!has)return hr>=17?{k:"rain",t:"No update today",s:KEEPER()+" has not shared today\u2019s update."}:{k:"sleep",t:"Quiet so far",s:"Waiting for "+KEEPER()+"\u2019s update."};
+  var sc=0,good=[],bad=[];
+  if(hasTarget){if(pct>=1){sc+=2;good.push("outreach target hit")}else if(pct>=.8){sc+=1;good.push("outreach on pace")}else if(pct<.5){sc-=1;bad.push("outreach behind")}else bad.push("outreach slightly behind")}
+  if(lt>0){sc+=1;good.push("new leads found")}else if(sv.noleads){good.push("no leads, confirmed")}else{sc-=1;bad.push("no leads reported")}
+  if(st.n===0){sc+=1;good.push("nothing waiting on you")}else if(st.n>=2){sc-=1;bad.push("follow-ups waiting")}else bad.push("one follow-up waiting");
+  if(st.items.some(function(i){return i.cls==="c-bad"})){sc-=1;bad.push("something overdue")}
+  var k=sc>=3?"sun":(sc>=1?"part":"rain"),t=k==="sun"?"A healthy day":(k==="part"?"A steady day":"Needs a look");
+  var ph=(k==="rain"?bad.concat(good):good.concat(bad)).slice(0,3).join(", ");
+  return {k:k,t:t,s:ph.charAt(0).toUpperCase()+ph.slice(1)+"."};
+}
+function mtgToday(){
+  var ev=dayEvents(todayISO()).filter(function(x){return x.k!=="item"||x.a==="Meeting"});
+  if(!ev.length)return "";
+  var g=[],ix={};ev.forEach(function(x){var key=x.t;if(!(key in ix)){ix[key]=g.length;g.push({t:x.t,ts:[]})}if(x.s)g[ix[key]].ts.push(t12(x.s))});
+  return '<span class="chip c-meet"><span class="mi">'+ic("cal",14)+'</span>Meetings today: '+g.slice(0,2).map(function(x){return h(x.t)+(x.ts.length?" "+h(x.ts.join(", ")):"")}).join(" \u00b7 ")+(g.length>2?" +more":"")+'</span>';
 }
 /* ---------- CEO ---------- */
 function ceoPulse(){
@@ -319,8 +417,9 @@ function ceoPulse(){
   else fresh='<div class="fresh"><b class="g"></b>No check-in yet</div>';
   var imp=S.items.filter(active).length,ms=meetingsSoon();
   var msub=ms.length?ms.map(function(l){return h(l.name)+", "+(l.time?h(l.time)+" ":"")+(diff(l.next)===0?"today":"tomorrow")}).join("<br>"):"";
-  var hero='<section class="card c12"><div class="hero"><div><div class="lbl"><i>'+ic("eye",18)+'</i>Overview<span class="stp '+(st.n?"warn":"ok")+'"><b></b>'+h(st.head)+'</span></div>'
-   +'<div class="issues">'+issues+'</div></div>'
+  var lt0=sum(sv.leads,"n"),rt0=sum(sv.reach,"n"),tt0=sum(sv.reach,"target"),dm=dayMood(st,sv,has,away,tt0?rt0/tt0:0,tt0>0,lt0);
+  var hero='<section class="card c12"><div class="hero"><div class="heroL"><div class="heroT"><div class="lbl"><i>'+ic("eye",18)+'</i>Overview<span class="moodpill">'+moodIcon(dm.k)+h(dm.t)+'</span></div>'
+   +'<h2>'+h(st.head)+'</h2><div class="issues">'+mtgToday()+issues+'</div></div></div>'
    +'<div class="stats2"><div class="stat"><span>Important conversations</span><div><div class="big">'+imp+'</div></div></div>'
    +'<div class="stat"><span>Meetings by tomorrow'+(ms.length?info(ms.map(function(l){return l.name+", "+(l.time?l.time+" ":"")+(diff(l.next)===0?"today":"tomorrow")}).join("; ")):'')+'</span><div><div class="big">'+ms.length+'</div>'+(ms.length?'':"")+'</div></div></div></div></section>';
   var lt=sum(sv.leads,"n"),rt=sum(sv.reach,"n"),tt=sum(sv.reach,"target"),pct=tt?rt/tt:0;
@@ -520,7 +619,7 @@ function render(){
   if(S.error){el.innerHTML=header()+'<div class="card" style="margin-top:24px"><b>Something is not set up yet.</b><p class="muted">'+h(S.error)+'</p></div>';return}
   var body;
   if(S.view==="perf")body=perfView();else if(S.role==="ceo")body=S.view==="pulse"?ceoPulse():itemsView();else body=S.view==="today"?keeperToday():itemsView();
-  el.innerHTML=header()+body;
+  el.innerHTML=header()+pushCard()+body;
 }
 /* ---------- modals ---------- */
 var layer=document.getElementById("layer"),tT;
@@ -574,8 +673,7 @@ function openThread(id){
   modal('<h3>Comments</h3><p class="sub">'+h(l.name)+(l.company?", "+h(l.company):"")+'</p>'
    +'<div class="thread" id="thmsgs">'+thMsgs(id)+'</div>'
    +'<div class="compose"><textarea id="thin" rows="2" placeholder="Write a comment. '+h(S.role==="ceo"?KEEPER():CEO())+' will see it here."></textarea>'
-   +'<button class="btn accent" data-act="cmt-send">'+ic("arrow",16)+'Send</button></div>'
-   +'<div class="macts" style="margin-top:12px"><button class="btn ghost" data-act="close">Close</button></div>');
+   +'<div class="cacts"><button class="btn ghost small" data-act="close">Close</button><button class="btn accent small" data-act="cmt-send">'+ic("arrow",15)+'Send</button></div></div>');
   paintThread(true);
   setTimeout(function(){var t=document.getElementById("thin");if(t)t.focus()},40);
 }
@@ -732,7 +830,12 @@ document.addEventListener("click",function(e){
      +'<div class="calopts"><a class="btn accent" href="'+h(gcalUrl(cl))+'" target="_blank" rel="noopener">'+ic("cal",17)+'Google Calendar</a>'
      +'<a class="btn ghost" href="'+icsUrl(cl)+'" download="keepline-event.ics">'+ic("arrow",16)+'Apple or Outlook (.ics)</a></div>'
      +'<div class="macts"><button class="btn ghost" data-act="close">Close</button></div>');return}
-   if(a==="cal-open"){openCal();return}
+   if(a==="push-open"){pushModal();return}
+  if(a==="push-later"){try{localStorage.setItem("kl_push_later",String(Date.now()))}catch(e){}render();return}
+  if(a==="push-on"){guard(async function(){await pushEnable();closeModal();render();toast("Notifications are on for this device.")});return}
+  if(a==="push-off"){guard(async function(){await pushDisable();closeModal();render();toast("Notifications are off for this device.")});return}
+  if(a==="push-test"){guard(async function(){var r=await swReg();await navigator.serviceWorker.ready;await r.showNotification("Keepline",{body:"Notifications are working on this device.",icon:"icon-192.png",tag:"test"});toast("Test sent.")});return}
+  if(a==="cal-open"){openCal();return}
   if(a==="cal-prev"||a==="cal-next"){var cm0=S.calM||(S.calM={y:new Date().getFullYear(),m:new Date().getMonth()});cm0.m+=(a==="cal-next"?1:-1);if(cm0.m<0){cm0.m=11;cm0.y--}if(cm0.m>11){cm0.m=0;cm0.y++}openCal();return}
   if(a==="cal-today"){S.calM=null;S.calSel=todayISO();openCal();return}
   if(a==="cal-day"){S.calSel=el.getAttribute("data-d");openCal();return}
