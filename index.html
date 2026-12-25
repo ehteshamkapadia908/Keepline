@@ -5,9 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Keepline</title>
 <meta name="description" content="Keepline: a 5-second view of progress for the CEO, updated in a minute a day by the Keeper.">
+<link rel="preconnect" href="https://turdyfnckutnwwearvsj.supabase.co" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@300..700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@300..700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@300..700&display=swap" rel="stylesheet"></noscript>
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=3">
 <link rel="shortcut icon" href="favicon.svg?v=3">
 <meta name="theme-color" content="#F26A1B">
@@ -21,9 +24,9 @@
 <body>
 <div class="frame" id="app"></div>
 <div id="layer"></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="config.js"></script>
-<script src="app.js"></script>
-<script src="extras.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script defer src="config.js"></script>
+<script defer src="app.js"></script>
+<script defer src="extras.js"></script>
 </body>
 </html>
