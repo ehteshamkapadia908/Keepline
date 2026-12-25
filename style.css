@@ -563,3 +563,7 @@ span.ckbox{cursor:default}
  .top .right>.tck .nbadge{position:static;order:2;margin-left:2px;box-shadow:none}
 }
 @media (max-width:420px){.user>div{display:none}.user{padding-right:8px}}
+
+/* mob2 */
+.heroT .lbl .moodpill{margin-left:10px}
+@media (max-width:700px){.heroT .lbl{width:100%}.heroT .lbl .moodpill{margin-left:auto}}
