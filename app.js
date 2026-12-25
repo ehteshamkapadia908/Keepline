@@ -287,7 +287,9 @@ function nDrawer(id){var n=(S.notifs||[]).filter(function(x){return x.id===id})[
   document.body.appendChild(w);requestAnimationFrame(function(){w.classList.add("on")})}
 /* ---------- checklist ---------- */
 function ckItem(id){var f=null;(S.cl||[]).forEach(function(l){l.items.forEach(function(i){if(i.id===id)f=i})});return f}
-function ckBadge(){if(S.role!=="keeper")return "";var n=0;(S.cl||[]).forEach(function(l){if(l.status==="open"&&diff(l.due)<=0)l.items.forEach(function(i){if(!i.done)n++})});return n?'<i class="nbadge">'+(n>9?"9+":n)+'</i>':''}
+function clPend(l){return l.items.some(function(i){return !!i.done!==!!i.sent_done})}
+function clActive(l){if(!l.items.length)return l.status==="open";return !l.items.every(function(i){return i.done})||clPend(l)}
+function ckBadge(){if(S.role!=="keeper")return "";var n=0;(S.cl||[]).forEach(function(l){if(clActive(l)&&diff(l.due)<=0)l.items.forEach(function(i){if(!i.done)n++})});return n?'<i class="nbadge">'+(n>9?"9+":n)+'</i>':''}
 async function loadCL(){var ab=await Promise.all([sb.from("cl_lists").select("*").order("due",{ascending:true}).order("id",{ascending:true}),sb.from("cl_items").select("*").order("pos").order("id")]);var a=ab[0],b=ab[1];if(a.error||b.error)return;S.cl=(a.data||[]).map(function(l){l.items=(b.data||[]).filter(function(i){return i.list_id===l.id});return l});if(document.getElementById("ckdraw"))ckRender()}
 function ckItemHTML(it,ceo,open){
   var chk=ceo?'<span class="ckbox'+(it.done?' on':'')+'">'+(it.done?ic("check",14,2.6):'')+'</span>':'<button class="ckbox'+(it.done?' on':'')+'" data-act="ck-tick" data-id="'+it.id+'"'+(open?'':' disabled')+' aria-label="Mark done">'+(it.done?ic("check",14,2.6):'')+'</button>';
@@ -297,15 +299,15 @@ function ckItemHTML(it,ceo,open){
   return '<div class="ckit'+(it.done?' done':'')+(it.flagged?' flagged':'')+'">'+chk+'<div class="ckt"><span>'+h(it.body)+'</span>'+fl+ff+'</div>'+act+'</div>';
 }
 function ckListHTML(l,ceo){
-  var n=l.items.length,d=l.items.filter(function(i){return i.done}).length,open=l.status==="open",od=open&&diff(l.due)<0,ed=ceo&&S.ckEdit===l.id&&S.ckEd&&S.ckEd.id===l.id,E=S.ckEd;
+  var n=l.items.length,d=l.items.filter(function(i){return i.done}).length,open=clActive(l),pend=clPend(l),od=open&&diff(l.due)<0,ed=ceo&&S.ckEdit===l.id&&S.ckEd&&S.ckEd.id===l.id,E=S.ckEd;
   var chip='<span class="chip '+(od?'c-bad':(open?'s-talk':'c-good'))+'">'+h(when(l.due))+'</span>';
   var head=ed?'<input class="ckhin" data-ced="title" maxlength="80" value="'+h(E.title)+'" placeholder="Header"><div class="ckdue ckeditdue"><input type="date" data-ced="due" value="'+h(E.due)+'"></div>':'<div class="ckh"><div><b>'+h(l.title||"Checklist")+'</b><small>'+d+' of '+n+' done</small></div>'+chip+'</div>';
   var bar=ed?'':'<div class="ckbar"><i style="width:'+(n?Math.round(d*100/n):0)+'%"></i></div>';
   var items=ed?E.items.map(function(i,k){return '<div class="ckit"><span class="ckbox'+(i.done?' on':'')+'">'+(i.done?ic("check",14,2.6):'')+'</span><input class="ckin" data-ced="item" data-k="'+k+'" maxlength="300" value="'+h(i.body)+'"><button class="ckflagbtn" data-act="ck-ed-del" data-k="'+k+'" aria-label="Delete task" title="Delete task">'+ic("x",15)+'</button></div>'}).join("")+'<div class="ckit"><span class="ckbox"></span><input class="ckin" id="ckadd-'+l.id+'" data-cedadd="1" maxlength="300" placeholder="Add a task, press Enter"><button class="ckflagbtn" data-act="ck-ed-add" aria-label="Add task" title="Add task">'+ic("plus",15)+'</button></div>':l.items.map(function(i){return ckItemHTML(i,ceo,!ceo)}).join("");
   var foot;
   if(ed)foot='<div class="ckfoot"><span class="muted">Not saved yet</span><span class="ckbtns"><button class="btn ghost small" data-act="ck-ed-cancel">Cancel</button><button class="btn accent small" data-act="ck-ed-save">Save changes</button></span></div>';
-  else if(ceo)foot='<div class="ckfoot"><span class="muted">'+(open?'Waiting for '+h(KEEPER()):'Sent by '+h(KEEPER())+(l.submitted_at?' \u00b7 '+h(clock(l.submitted_at)):''))+'</span><span class="ckbtns"><button class="btn ghost small" data-act="ck-edit" data-id="'+l.id+'">Edit</button><button class="btn ghost small" data-act="ck-del" data-id="'+l.id+'">Delete</button></span></div>';
-  else if(open)foot='<div class="ckfoot"><button class="btn accent small" data-act="ck-send" data-id="'+l.id+'">'+(d===n?'Send to '+h(CEO()):'Send to '+h(CEO())+' ('+d+'/'+n+')')+'</button></div>';
+  else if(ceo)foot='<div class="ckfoot"><span class="muted">'+(l.submitted_at?(open?'Updated by ':'Sent by ')+h(KEEPER())+' \u00b7 '+h(clock(l.submitted_at)):'Waiting for '+h(KEEPER()))+'</span><span class="ckbtns"><button class="btn ghost small" data-act="ck-edit" data-id="'+l.id+'">Edit</button><button class="btn ghost small" data-act="ck-del" data-id="'+l.id+'">Delete</button></span></div>';
+  else if(open)foot='<div class="ckfoot"><span class="muted">'+(pend?'You have unsent updates':(l.submitted_at?'Sent to '+h(CEO())+' \u00b7 '+h(clock(l.submitted_at)):'Not sent yet'))+'</span><button class="btn accent small" data-act="ck-send" data-id="'+l.id+'"'+(pend?'':' disabled')+'>Send to '+h(CEO())+' ('+d+'/'+n+')</button></div>';
   else foot='<div class="ckfoot"><span class="muted">Sent to '+h(CEO())+(l.submitted_at?' \u00b7 '+h(clock(l.submitted_at)):'')+'</span></div>';
   return '<section class="cklist">'+head+bar+items+foot+'</section>';
 }
@@ -342,7 +344,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target&&e.
 function ckRender(force){
   var w=document.getElementById("ckdraw");if(!w)return;var a=document.activeElement;if(!force&&a&&w.contains(a)&&/INPUT|TEXTAREA/.test(a.tagName))return;
   ckDraftSave();var ceo=S.role==="ceo",ls=S.cl||[];
-  var act=ls.filter(function(l){return l.status==="open"}),sent=ls.filter(function(l){return l.status!=="open"}).sort(function(x,y){return Date.parse(y.due)-Date.parse(x.due)}).slice(0,6);
+  var act=ls.filter(clActive),sent=ls.filter(function(l){return !clActive(l)}).sort(function(x,y){return Date.parse(y.due)-Date.parse(x.due)}).slice(0,6);
   var body=(ceo?ckComposer():'')+(act.length?act.map(function(l){return ckListHTML(l,ceo)}).join(""):'<div class="nempty">'+ic("check",24)+'<b>'+(ceo?"No open checklists":"You are all caught up")+'</b><span>'+(ceo?"Create one and it goes straight to "+h(KEEPER())+".":"New checklists from "+h(CEO())+" will show up here.")+'</span></div>')+(sent.length?'<h4>Sent</h4>'+sent.map(function(l){return ckListHTML(l,ceo)}).join(""):'');
   w.querySelector(".ckbody").innerHTML=body;
 }
@@ -962,7 +964,7 @@ document.addEventListener("click",function(e){
   if(a==="ck-ed-save"){ckEdSave();return}
   if(a==="ck-item-del"){guard(async function(){var r=await sb.from("cl_items").delete().eq("id",+id);if(r.error)throw r.error;await loadCL();ckRender(true)});return}
   if(a==="ck-tick"){var it0=ckItem(+id);if(!it0)return;it0.done=!it0.done;it0.done_at=it0.done?new Date().toISOString():null;ckRender();render();guard(async function(){var r=await sb.from("cl_items").update({done:it0.done,done_at:it0.done_at}).eq("id",it0.id);if(r.error)throw r.error});return}
-  if(a==="ck-send"){guard(async function(){var r=await sb.from("cl_lists").update({status:"submitted",submitted_at:new Date().toISOString()}).eq("id",+id);if(r.error)throw r.error;await loadCL();ckRender();render();toast("Sent to "+CEO()+".")});return}
+  if(a==="ck-send"){guard(async function(){var r=await sb.rpc("cl_resend",{p_list:+id});if(r.error)throw r.error;await loadCL();ckRender();render();toast("Sent to "+CEO()+".")});return}
   if(a==="ck-flag"){S.ckFlag=+id;ckRender();setTimeout(function(){var i=document.getElementById("ckfn");if(i)i.focus()},40);return}
   if(a==="ck-flag-x"){S.ckFlag=null;ckRender();return}
   if(a==="ck-flag-ok"){guard(async function(){var nt=(document.getElementById("ckfn")||{}).value||"";var r=await sb.from("cl_items").update({flagged:true,flag_note:nt.trim()||null}).eq("id",+id);if(r.error)throw r.error;S.ckFlag=null;await loadCL();var ae=document.activeElement;if(ae&&ae.blur)ae.blur();ckRender();toast("Flagged. "+KEEPER()+" has been notified.")});return}
