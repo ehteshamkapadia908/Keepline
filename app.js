@@ -297,13 +297,13 @@ function ckItemHTML(it,ceo,open){
   return '<div class="ckit'+(it.done?' done':'')+(it.flagged?' flagged':'')+'">'+chk+'<div class="ckt"><span>'+h(it.body)+'</span>'+fl+ff+'</div>'+act+'</div>';
 }
 function ckListHTML(l,ceo){
-  var n=l.items.length,d=l.items.filter(function(i){return i.done}).length,open=l.status==="open",od=open&&diff(l.due)<0,ed=ceo&&S.ckEdit===l.id;
+  var n=l.items.length,d=l.items.filter(function(i){return i.done}).length,open=l.status==="open",od=open&&diff(l.due)<0,ed=ceo&&S.ckEdit===l.id&&S.ckEd&&S.ckEd.id===l.id,E=S.ckEd;
   var chip='<span class="chip '+(od?'c-bad':(open?'s-talk':'c-good'))+'">'+h(when(l.due))+'</span>';
-  var head=ed?'<input class="ckhin" data-ckf="title" data-id="'+l.id+'" maxlength="80" value="'+h(l.title||"")+'" placeholder="Header"><div class="ckdue ckeditdue"><input type="date" data-ckf="due" data-id="'+l.id+'" value="'+h(l.due)+'"></div>':'<div class="ckh"><div><b>'+h(l.title||"Checklist")+'</b><small>'+d+' of '+n+' done</small></div>'+chip+'</div>';
+  var head=ed?'<input class="ckhin" data-ced="title" maxlength="80" value="'+h(E.title)+'" placeholder="Header"><div class="ckdue ckeditdue"><input type="date" data-ced="due" value="'+h(E.due)+'"></div>':'<div class="ckh"><div><b>'+h(l.title||"Checklist")+'</b><small>'+d+' of '+n+' done</small></div>'+chip+'</div>';
   var bar=ed?'':'<div class="ckbar"><i style="width:'+(n?Math.round(d*100/n):0)+'%"></i></div>';
-  var items=ed?l.items.map(function(i){return '<div class="ckit"><span class="ckbox'+(i.done?' on':'')+'">'+(i.done?ic("check",14,2.6):'')+'</span><input class="ckin" data-ckf="item" data-id="'+i.id+'" maxlength="300" value="'+h(i.body)+'"><button class="ckflagbtn" data-act="ck-item-del" data-id="'+i.id+'" aria-label="Delete task" title="Delete task">'+ic("x",15)+'</button></div>'}).join("")+'<div class="ckit"><span class="ckbox"></span><input class="ckin" id="ckadd-'+l.id+'" data-ckadd="'+l.id+'" maxlength="300" placeholder="Add a task, press Enter"></div>':l.items.map(function(i){return ckItemHTML(i,ceo,open&&!ceo)}).join("");
+  var items=ed?E.items.map(function(i,k){return '<div class="ckit"><span class="ckbox'+(i.done?' on':'')+'">'+(i.done?ic("check",14,2.6):'')+'</span><input class="ckin" data-ced="item" data-k="'+k+'" maxlength="300" value="'+h(i.body)+'"><button class="ckflagbtn" data-act="ck-ed-del" data-k="'+k+'" aria-label="Delete task" title="Delete task">'+ic("x",15)+'</button></div>'}).join("")+'<div class="ckit"><span class="ckbox"></span><input class="ckin" id="ckadd-'+l.id+'" data-cedadd="1" maxlength="300" placeholder="Add a task, press Enter"><button class="ckflagbtn" data-act="ck-ed-add" aria-label="Add task" title="Add task">'+ic("plus",15)+'</button></div>':l.items.map(function(i){return ckItemHTML(i,ceo,open&&!ceo)}).join("");
   var foot;
-  if(ed)foot='<div class="ckfoot"><span class="muted">Changes save automatically</span><button class="btn accent small" data-act="ck-editx">Done</button></div>';
+  if(ed)foot='<div class="ckfoot"><span class="muted">Not saved yet</span><span class="ckbtns"><button class="btn ghost small" data-act="ck-ed-cancel">Cancel</button><button class="btn accent small" data-act="ck-ed-save">Save changes</button></span></div>';
   else if(ceo)foot='<div class="ckfoot"><span class="muted">'+(open?'Waiting for '+h(KEEPER()):'Sent by '+h(KEEPER())+(l.submitted_at?' \u00b7 '+h(clock(l.submitted_at)):''))+'</span><span class="ckbtns"><button class="btn ghost small" data-act="ck-edit" data-id="'+l.id+'">Edit</button><button class="btn ghost small" data-act="ck-del" data-id="'+l.id+'">Delete</button></span></div>';
   else if(open)foot='<div class="ckfoot"><button class="btn accent small" data-act="ck-send" data-id="'+l.id+'">'+(d===n?'Send to '+h(CEO()):'Send to '+h(CEO())+' ('+d+'/'+n+')')+'</button></div>';
   else foot='<div class="ckfoot"><span class="muted">Sent to '+h(CEO())+(l.submitted_at?' \u00b7 '+h(clock(l.submitted_at)):'')+'</span></div>';
@@ -321,6 +321,24 @@ function ckComposer(){
 function ckDraftSave(){var t=document.getElementById("cktitle");if(!t)return;var its=[].map.call(document.querySelectorAll("#ckdraw .ckin[data-comp]"),function(i){return i.value});S.ckDraft={t:t.value,d:document.getElementById("ckdue").value,items:its.length?its:[""]}}
 function ckFocusRow(i){setTimeout(function(){var x=document.querySelector('#ckdraw .ckin[data-comp][data-i="'+i+'"]');if(x)x.focus()},30)}
 function ckAddItem(lid){var inp=document.getElementById("ckadd-"+lid);if(!inp)return;var val=inp.value.trim();if(!val)return;var l=(S.cl||[]).filter(function(x){return x.id===lid})[0];var pos=l?l.items.reduce(function(m,i){return Math.max(m,i.pos)},-1)+1:0;inp.value="";guard(async function(){var r=await sb.from("cl_items").insert({list_id:lid,body:val,pos:pos});if(r.error)throw r.error;await loadCL();ckRender(true);setTimeout(function(){var x=document.getElementById("ckadd-"+lid);if(x)x.focus()},30)})}
+function ckEdStart(l){S.ckEd={id:l.id,title:l.title||"",due:l.due,items:l.items.map(function(i){return {id:i.id,body:i.body,done:i.done,pos:i.pos}}),removed:[]};S.ckEdit=l.id}
+function ckEdEnd(){S.ckEd=null;S.ckEdit=null}
+function ckEdAdd(){var E=S.ckEd;if(!E)return;var inp=document.getElementById("ckadd-"+E.id);var val=inp?inp.value.trim():"";if(!val)return;E.items.push({id:null,body:val,done:false});ckRender(true);setTimeout(function(){var x=document.getElementById("ckadd-"+E.id);if(x)x.focus()},30)}
+function ckEdSave(){var E=S.ckEd;if(!E)return;var pend=document.getElementById("ckadd-"+E.id);if(pend&&pend.value.trim()){E.items.push({id:null,body:pend.value.trim(),done:false});pend.value=""}
+  var title=(E.title||"").trim();if(!title){toast("The header cannot be empty.");return}if(!E.due){toast("Pick a due date.");return}
+  for(var q=0;q<E.items.length;q++){if(!(E.items[q].body||"").trim()){toast("A task cannot be empty. Use the x to remove it.");return}}
+  if(!E.items.length){toast("Keep at least one task.");return}
+  var l=(S.cl||[]).filter(function(x){return x.id===E.id})[0];if(!l){ckEdEnd();ckRender(true);return}
+  guard(async function(){var r;
+    if(title!==(l.title||"")||E.due!==l.due){r=await sb.from("cl_lists").update({title:title,due:E.due}).eq("id",E.id);if(r.error)throw r.error}
+    var orig={};l.items.forEach(function(i){orig[i.id]=i});
+    for(var k=0;k<E.items.length;k++){var it=E.items[k];if(it.id&&orig[it.id]&&orig[it.id].body!==it.body.trim()){r=await sb.from("cl_items").update({body:it.body.trim()}).eq("id",it.id);if(r.error)throw r.error}}
+    if(E.removed.length){r=await sb.from("cl_items").delete().in("id",E.removed);if(r.error)throw r.error}
+    var pos=l.items.reduce(function(m,i){return Math.max(m,i.pos)},-1)+1,ins=E.items.filter(function(i){return !i.id}).map(function(i){return {list_id:E.id,body:i.body.trim(),pos:pos++}});
+    if(ins.length){r=await sb.from("cl_items").insert(ins);if(r.error)throw r.error}
+    ckEdEnd();await loadCL();ckRender(true);toast("Checklist saved.")})}
+document.addEventListener("input",function(e){var t=e.target,f=t&&t.getAttribute&&t.getAttribute("data-ced");if(!f||!S.ckEd)return;if(f==="title")S.ckEd.title=t.value;else if(f==="due")S.ckEd.due=t.value;else{var it=S.ckEd.items[+t.getAttribute("data-k")];if(it)it.body=t.value}});
+document.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target&&e.target.getAttribute&&e.target.getAttribute("data-cedadd")){e.preventDefault();ckEdAdd()}});
 function ckRender(force){
   var w=document.getElementById("ckdraw");if(!w)return;var a=document.activeElement;if(!force&&a&&w.contains(a)&&/INPUT|TEXTAREA/.test(a.tagName))return;
   ckDraftSave();var ceo=S.role==="ceo",ls=S.cl||[];
@@ -937,8 +955,11 @@ document.addEventListener("click",function(e){
   if(a==="ck-sendnew"){guard(async function(){ckDraftSave();var dr=S.ckDraft||{};if(!(dr.t||"").trim()){toast("Add a header for the checklist.");return}var lines=(dr.items||[]).map(function(x){return x.trim()}).filter(Boolean);if(!lines.length){toast("Add at least one task.");return}if(!dr.d){toast("Pick a due date.");return}var r=await sb.rpc("cl_send",{p_due:dr.d,p_title:dr.t.trim(),p_items:lines});if(r.error)throw r.error;S.ckNew=false;S.ckDraft=null;await loadCL();ckRender(true);toast("Checklist sent to "+KEEPER()+".")});return}
   if(a==="ck-row-add"){ckDraftSave();S.ckDraft.items.push("");ckRender(true);ckFocusRow(S.ckDraft.items.length-1);return}
   if(a==="ck-row-del"){ckDraftSave();S.ckDraft.items.splice(+el.getAttribute("data-i"),1);if(!S.ckDraft.items.length)S.ckDraft.items.push("");ckRender(true);return}
-  if(a==="ck-edit"){S.ckEdit=+id;ckRender(true);return}
-  if(a==="ck-editx"){S.ckEdit=null;ckRender(true);return}
+  if(a==="ck-edit"){var l0=(S.cl||[]).filter(function(x){return x.id===+id})[0];if(l0)ckEdStart(l0);ckRender(true);return}
+  if(a==="ck-editx"||a==="ck-ed-cancel"){ckEdEnd();ckRender(true);return}
+  if(a==="ck-ed-add"){ckEdAdd();return}
+  if(a==="ck-ed-del"){var E0=S.ckEd;if(E0){var rm=E0.items.splice(+el.getAttribute("data-k"),1)[0];if(rm&&rm.id)E0.removed.push(rm.id);ckRender(true)}return}
+  if(a==="ck-ed-save"){ckEdSave();return}
   if(a==="ck-item-del"){guard(async function(){var r=await sb.from("cl_items").delete().eq("id",+id);if(r.error)throw r.error;await loadCL();ckRender(true)});return}
   if(a==="ck-tick"){var it0=ckItem(+id);if(!it0)return;it0.done=!it0.done;it0.done_at=it0.done?new Date().toISOString():null;ckRender();render();guard(async function(){var r=await sb.from("cl_items").update({done:it0.done,done_at:it0.done_at}).eq("id",it0.id);if(r.error)throw r.error});return}
   if(a==="ck-send"){guard(async function(){var r=await sb.from("cl_lists").update({status:"submitted",submitted_at:new Date().toISOString()}).eq("id",+id);if(r.error)throw r.error;await loadCL();ckRender();render();toast("Sent to "+CEO()+".")});return}
