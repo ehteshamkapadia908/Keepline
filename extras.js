@@ -246,7 +246,7 @@ async function account(){
   try{role=await rpc("app_role")}catch(e){}
   if(!brand){toastMsg("Account details unavailable");return}
   var prem=brand.plan==="premium",ceo=role==="ceo";
-  var html='<h2>'+esc(brand.name||"Account")+'</h2><p class="s">'+(prem?"Premium plan":"Free plan")+(brand.link_state&&brand.link_state.status?" \u00B7 Supabase linked (POC)":"")+'</p>';
+  var html='<h2>'+esc(brand.name||"Account")+'</h2><p class="s">'+(brand.code?"ID "+esc(brand.code)+" \u00B7 ":"")+(prem?"Premium plan":"Free plan")+(brand.link_state&&brand.link_state.status?" \u00B7 Supabase linked (POC)":"")+'</p>';
   if(ceo){
     html+=(prem?"":'<button class="klx-btn" id="k-up">Upgrade to Premium '+PRICE_TXT+'</button>')
      +(brand.link_state&&brand.link_state.status?"":'<button class="klx-btn ghost" id="k-lk">Link my Supabase (free)</button>')
