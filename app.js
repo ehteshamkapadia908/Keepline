@@ -171,6 +171,7 @@ function mapItem(r){return {id:r.id,name:r.name,company:r.company||"",from:r.fou
 function mapFlag(r){return {id:r.id,kind:r.kind,ref:r.ref,title:r.title,note:r.note||"",open:!!r.open}}
 async function loadAll(keepDraft){
   var d=todayISO();
+  var pre=[loadNotifs().catch(function(){}),loadCL().catch(function(){})];if(!S._setLoaded){S._setLoaded=1;pre.push(loadSheetSetting().catch(function(){}))}
   var wasDirty=S.saved!==undefined&&S.role==="keeper"&&isDirty();
   var res=await Promise.all([
     sb.from("config").select("*").limit(1).single(),
@@ -189,8 +190,8 @@ async function loadAll(keepDraft){
   S.saved=c&&c.payload?shape(c.payload):null;
   S.submittedAt=c&&c.submitted_at?c.submitted_at:null;
   if(!(keepDraft&&wasDirty))S.today=clone(S.saved||blank());
-  try{await loadNotifs()}catch(e){} try{await loadCL()}catch(e){} if(S.view==="perf")await loadHist();
-  if(!S._setLoaded){S._setLoaded=1;await loadSheetSetting()}
+  if(S.view==="perf")pre.push(loadHist());
+  await Promise.all(pre);
 }
 async function loadHist(){
   var r=await sb.rpc("perf_hist");
@@ -287,7 +288,7 @@ function nDrawer(id){var n=(S.notifs||[]).filter(function(x){return x.id===id})[
 /* ---------- checklist ---------- */
 function ckItem(id){var f=null;(S.cl||[]).forEach(function(l){l.items.forEach(function(i){if(i.id===id)f=i})});return f}
 function ckBadge(){if(S.role!=="keeper")return "";var n=0;(S.cl||[]).forEach(function(l){if(l.status==="open"&&diff(l.due)<=0)l.items.forEach(function(i){if(!i.done)n++})});return n?'<i class="nbadge">'+(n>9?"9+":n)+'</i>':''}
-async function loadCL(){var a=await sb.from("cl_lists").select("*").order("due",{ascending:true}).order("id",{ascending:true});var b=await sb.from("cl_items").select("*").order("pos").order("id");if(a.error||b.error)return;S.cl=(a.data||[]).map(function(l){l.items=(b.data||[]).filter(function(i){return i.list_id===l.id});return l});if(document.getElementById("ckdraw"))ckRender()}
+async function loadCL(){var ab=await Promise.all([sb.from("cl_lists").select("*").order("due",{ascending:true}).order("id",{ascending:true}),sb.from("cl_items").select("*").order("pos").order("id")]);var a=ab[0],b=ab[1];if(a.error||b.error)return;S.cl=(a.data||[]).map(function(l){l.items=(b.data||[]).filter(function(i){return i.list_id===l.id});return l});if(document.getElementById("ckdraw"))ckRender()}
 function ckItemHTML(it,ceo,open){
   var chk=ceo?'<span class="ckbox'+(it.done?' on':'')+'">'+(it.done?ic("check",14,2.6):'')+'</span>':'<button class="ckbox'+(it.done?' on':'')+'" data-act="ck-tick" data-id="'+it.id+'"'+(open?'':' disabled')+' aria-label="Mark done">'+(it.done?ic("check",14,2.6):'')+'</button>';
   var fl=it.flagged?'<div class="ckflagnote">'+ic("flag",13)+h(it.flag_note||(ceo?"Flagged":CEO()+" flagged this"))+'</div>':'';
