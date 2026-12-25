@@ -518,7 +518,7 @@ function ceoPulse(){
     }).join("");
     body='<div class="outgrid"><div class="blk"><div class="bh"><span class="bttl"><b>New leads</b>'+info('Potential clients found today.')+'</span>'+flagBtn("section","leads",openFlag("section","leads"))+'</div>'
      +'<div class="bignum">'+lt+'</div><div class="cap">'+(sv.noleads?'Confirmed none'+info(KEEPER()+' confirmed there were no leads today.'):'today')+'</div>'+lrows+'</div>'
-     +'<div class="blk"><div class="bh"><span class="bttl"><b>Outreach completed</b>'+info('Messages and calls sent to decision-makers today.')+'</span><span class="r">'+chip+flagBtn("section","reach",openFlag("section","reach"))+'</span></div>'
+     +'<div class="blk"><div class="bh"><span class="bttl"><b>Cold Outreach</b>'+info('Messages and calls sent to decision-makers today.')+'</span><span class="r">'+chip+flagBtn("section","reach",openFlag("section","reach"))+'</span></div>'
      +'<div class="reachbody"><div class="gauge">'+gauge(pct)+'<div class="mid"><div class="big">'+rt+'<small>/'+tt+'</small></div><span>completed</span></div></div><div class="chs" style="margin-top:0">'+rrows+'</div></div></div></div>';
   }
   if(note)body=note+(stale?'<div class="stale">Last update: '+h(fmt(stale.day))+(stale.submitted_at?" at "+h(clock(stale.submitted_at)):"")+'</div>':"")+body;
