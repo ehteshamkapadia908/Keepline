@@ -61,6 +61,7 @@ var S={role:null,view:"pulse",filter:"All",editTargets:false,booting:true,error:
   hist:[],latest:null,comments:[],_thread:0,perf:"daily",cfg:{ceo_name:"CEO",keeper_name:"Operator",leads:[],reach:[]},items:[],flags:[],checkin:null,requests:[],
   today:{leads:[],reach:[]},saved:null,away:{on:false,back:"",note:""},submittedAt:null,_ed:null};
 try{var lr=localStorage.getItem("kl_role");if(lr==="ceo"||lr==="keeper")S.loginRole=lr}catch(e){}
+try{S.loginMode=localStorage.getItem("kl_mode")||(localStorage.getItem("kl_role")?"role":"user")}catch(e){S.loginMode="user"}
 var KEEPER=function(){return S.cfg.keeper_name||"Operator"},CEO=function(){return S.cfg.ceo_name||"CEO"};
 /* ---------- helpers ---------- */
 function h(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
@@ -172,16 +173,17 @@ async function loadAll(keepDraft){
   var d=todayISO();
   var wasDirty=S.saved!==undefined&&S.role==="keeper"&&isDirty();
   var res=await Promise.all([
-    sb.from("config").select("*").eq("id",1).single(),
+    sb.from("config").select("*").limit(1).single(),
     sb.from("items").select("*").order("id"),
     sb.from("flags").select("*").order("id"),
     sb.from("checkins").select("*").eq("day",d).maybeSingle(),
     sb.from("change_requests").select("*").order("id",{ascending:false}).limit(5),
     sb.from("checkins").select("day,status,payload,submitted_at").eq("status","submitted").not("payload","is",null).order("day",{ascending:false}).limit(1),
-    sb.from("item_comments").select("*").order("id").limit(3000)
+    sb.from("item_comments").select("*").order("id").limit(3000),
+    sb.from("brands").select("*").limit(1).maybeSingle()
   ]);
   for(var i=0;i<res.length;i++){if(res[i].error)throw res[i].error}
-  S.cfg=res[0].data;S.items=res[1].data.map(mapItem);S.flags=res[2].data.map(mapFlag);S.checkin=res[3].data;S.requests=res[4].data||[];S.latest=(res[5].data&&res[5].data[0])||null;S.comments=(res[6].data||[]).map(mapCmt);
+  S.cfg=res[0].data;S.items=res[1].data.map(mapItem);S.flags=res[2].data.map(mapFlag);S.checkin=res[3].data;S.requests=res[4].data||[];S.latest=(res[5].data&&res[5].data[0])||null;S.comments=(res[6].data||[]).map(mapCmt);S.brand=(res[7]&&res[7].data)||null;
   var c=S.checkin;
   S.away=c&&c.status==="away"?{on:true,back:c.back_on||"",note:c.away_note||""}:{on:false,back:"",note:""};
   S.saved=c&&c.payload?shape(c.payload):null;
@@ -191,7 +193,7 @@ async function loadAll(keepDraft){
   if(!S._setLoaded){S._setLoaded=1;await loadSheetSetting()}
 }
 async function loadHist(){
-  var r=await sb.from("checkins").select("day,status,payload,submitted_at").order("day",{ascending:false}).limit(800);
+  var r=await sb.rpc("perf_hist");
   if(r.error)throw r.error;S.hist=r.data||[];
 }
 var rt=null;
@@ -201,7 +203,7 @@ function live(){
   setInterval(function(){if(S._thread&&!document.hidden)threadSync()},6000);
 }
 async function guard(fn){
-  try{await fn()}catch(e){console.error(e);toast("Could not save: "+(e&&e.message?e.message:"unknown error"));try{await loadAll(true)}catch(x){}render()}
+  try{await fn()}catch(e){console.error(e);var pm=e&&e.message&&/PREMIUM_REQUIRED/.test(e.message);if(pm&&window.KLX)window.KLX.upsell(e.message.replace(/^.*PREMIUM_REQUIRED:\s*/,""));else toast("Could not save: "+(e&&e.message?e.message:"unknown error"));try{await loadAll(true)}catch(x){}render()}
 }
 /* ---------- notifications (web push) ---------- */
 var FN=((window.KEEPLINE_CONFIG&&window.KEEPLINE_CONFIG.SUPABASE_URL)||"").replace(/\/$/,"")+"/functions/v1/send-push";
@@ -339,19 +341,21 @@ function ckOpen(){nDropClose();var o=document.getElementById("ckdraw");if(o)o.re
 function roleOf(email){email=(email||"").toLowerCase();return email===EMAIL.ceo?"ceo":(email===EMAIL.keeper?"keeper":null)}
 async function enter(session){
   S.role=roleOf(session.user.email);
+  if(!S.role){try{var rr=await sb.rpc("app_role");S.role=rr.data||null}catch(e){S.role=null}}
   if(!S.role){await sb.auth.signOut();S.loginErr="This account has no access.";S.booting=false;render();return}
   S.view=S.role==="ceo"?"pulse":"today";S.filter="All";
   try{await loadAll(false)}catch(e){S.error="Could not load data: "+(e.message||e)+". Did you run the SQL files in Supabase?"}
   S.booting=false;render();live();pushInit();
 }
 async function doLogin(){
-  var pw=document.getElementById("pw").value;
+  var um=S.loginMode==="user",pw=document.getElementById("pw").value,un=um?((document.getElementById("un")||{}).value||"").trim().toLowerCase():"";
+  if(um){S.loginUn=un;if(!un){S.loginErr="Enter your username.";render();return}}
   if(!pw){S.loginErr="Enter the password.";render();return}
   S.busy=true;S.loginErr="";render();
-  var r=await sb.auth.signInWithPassword({email:EMAIL[S.loginRole],password:pw});
+  var r=await sb.auth.signInWithPassword({email:um?un.replace(/@.*$/,"")+"@keepline.test":EMAIL[S.loginRole],password:pw});
   S.busy=false;
-  if(r.error||!r.data.session){S.loginErr="Wrong password for "+(S.loginRole==="ceo"?"the CEO":"the Operator")+".";render();return}
-  try{localStorage.setItem("kl_role",S.loginRole)}catch(e){}
+  if(r.error||!r.data.session){S.loginErr=um?"Wrong username or password.":"Wrong password for "+(S.loginRole==="ceo"?"the CEO":"the Operator")+".";render();return}
+  try{if(um)localStorage.setItem("kl_mode","user");else{localStorage.setItem("kl_role",S.loginRole);localStorage.setItem("kl_mode","role")}}catch(e){}
   await enter(r.data.session);
 }
 async function boot(){
@@ -374,7 +378,7 @@ function header(){
   var nm=ceo?CEO():KEEPER();
   return '<div class="top"><div class="logo"><img src="'+LOGO+'" alt="Keepline"></div>'
    +'<nav class="nav" aria-label="Sections">'+nav+'</nav>'
-   +'<div class="right"><button class="tbell tck" data-act="ck-open" aria-label="Checklist" title="Checklist">'+ic("list",18)+ckBadge()+'</button><button class="tbell'+(S.pushOn?'':' off')+'" data-act="n-open" aria-label="Notifications" title="Notifications">'+ic("bell",18)+nBadge()+'</button><div class="user"><span class="av" style="background:'+(ceo?"#F26A1B":"#2F7BF5")+'">'+h(ini(nm))+'</span><div><b>'+h(nm)+'</b>'+(nm===(ceo?"CEO":"Operator")?'':'<small>'+(ceo?"CEO":"Operator")+'</small>')+'</div></div>'
+   +'<div class="right"><button class="tbell tck" data-act="ck-open" aria-label="Checklist" title="Checklist">'+ic("list",18)+ckBadge()+'</button><button class="tbell'+(S.pushOn?'':' off')+'" data-act="n-open" aria-label="Notifications" title="Notifications">'+ic("bell",18)+nBadge()+'</button><div class="user" data-act="account" role="button" tabindex="0" title="Account and plan"><span class="av" style="background:'+(ceo?"#F26A1B":"#2F7BF5")+'">'+h(ini(nm))+'</span><div><b>'+h(nm)+planChip()+'</b>'+(nm===(ceo?"CEO":"Operator")?'':'<small>'+(ceo?"CEO":"Operator")+'</small>')+'</div></div>'
    +'<button class="circ signout" data-act="signout" aria-label="Sign out" title="Sign out">'+ic("out",17)+'</button></div></div>';
 }
 
@@ -617,7 +621,20 @@ function barChart(b,key,tkey,cls){
     return '<div class="bcol" title="'+h(tip)+'"><em class="val">'+(x[key]||"")+'</em><div class="bwrap">'+(ht?'<i class="bt" style="height:'+ht+'%"></i>':"")+'<i class="bd '+cls+'" style="height:'+hd+'%"></i></div><span class="lab">'+h(x.label)+'</span>'+(x.missed?'<u class="ms" title="Missed check-in"></u>':(x.away&&!x.sub?'<u class="aw" title="Away"></u>':'<u class="nn"></u>'))+'</div>';
   }).join("")+'</div>';
 }
+function isPrem(){return !!(S.brand&&S.brand.plan==="premium")}
+function planChip(){return S.brand?'<em class="plan'+(isPrem()?" pro":"")+'">'+(isPrem()?"Premium":"Free")+'</em>':""}
+function fakeBars(n,cls,tgt){var sd=[46,62,38,74,55,88,41,67,52,79,34,70,58,92],o="",i,x;for(i=0;i<n;i++){x=sd[i%sd.length];o+='<div class="bcol"><em class="val">'+Math.round(x/4)+'</em><div class="bwrap">'+(tgt?'<i class="bt" style="height:'+Math.min(100,x+14)+'%"></i>':"")+'<i class="bd '+cls+'" style="height:'+x+'%"></i></div><span class="lab">'+(i+1)+'</span><u class="nn"></u></div>'}return '<div class="bars">'+o+'</div>'}
+function fakeCh(){return [["Channel A",8,10],["Channel B",6,10],["Channel C",3,5],["Channel D",4,5]].map(function(c){return '<div class="ch"><b>'+c[0]+'</b><div class="bar"><i style="width:'+Math.round(c[1]*100/c[2])+'%"></i></div><em>'+c[1]+'/'+c[2]+'</em></div>'}).join("")}
+function perfFree(){
+  var sub=(S.hist||[]).filter(function(r){return r.status==="submitted"}),hits=sub.filter(function(r){return r.hit}).length,pct=sub.length?Math.round(hits*100/sub.length):0;
+  var tile=function(l,x,s,lock){return '<div class="ptile'+(lock?" plock":"")+'"><span>'+l+'</span><b>'+x+'</b><small>'+s+'</small></div>'};
+  var tiles='<div class="ptiles">'+tile("Target hit",sub.length?pct+"%":"-",hits+" of "+sub.length+" check-ins hit the target")+tile("New leads found","128","4.2 per check-in",1)+tile("Check-ins on time","96%","24 of 25 days",1)+tile("Conversations","37","added, 6 converted",1)+'</div>';
+  var lockd='<div class="plockwrap"><div class="plockbody" aria-hidden="true"><div class="grid"><section class="card c12"><div class="cardhead"><div class="lbl"><i>'+ic("target",18)+'</i>Reach-outs vs target</div></div>'+fakeBars(14,"o",1)+'</section><section class="card c7"><div class="cardhead"><div class="lbl"><i>'+ic("funnel",18)+'</i>New leads found</div></div>'+fakeBars(14,"b")+'</section><section class="card c5"><div class="cardhead"><div class="lbl"><i>'+ic("chart",18)+'</i>By channel</div></div><div class="chs" style="margin-top:0">'+fakeCh()+'</div></section></div></div>'
+   +'<div class="plockcta"><div class="plockbox"><span class="plockic">'+ic("star",22)+'</span><b>See the full performance</b><p>Daily trends, new leads, on-time check-ins and the channel breakdown are part of Premium.</p><button class="btn accent" data-act="upgrade">Unlock Premium</button></div></div></div>';
+  return titlebar("Performance","")+'<p class="muted perfsub">The free plan shows whether '+h(KEEPER())+' hit the target.</p>'+tiles+lockd;
+}
 function perfView(){
+  if(!isPrem())return perfFree();
   var kind=S.perf,b=agg(kind),T={done:0,target:0,leads:0,sub:0,expected:0,added:0,conv:0};
   b.forEach(function(x){for(var k in T)T[k]+=x[k]});
   var seg='<div class="seg" role="group" aria-label="Period">'+PER.map(function(p){return '<button data-act="perf" data-p="'+p[0]+'" class="'+(kind===p[0]?"on":"")+'">'+p[1]+'</button>'}).join("")+'</div>';
@@ -677,13 +694,15 @@ function keeperToday(){
 }
 /* ---------- login / setup screens ---------- */
 function loginView(){
-  var ceo=S.loginRole==="ceo";
-   return '<div class="login"><div class="card login-card"><div class="logo"><img src="'+LOGO+'" alt="Keepline"></div>'
-  +'<h1>Sign in</h1><p class="sub">Who is looking?</p>'
-   +'<div class="roles" role="group" aria-label="Role"><button data-act="role" data-r="ceo" class="'+(ceo?"on":"")+'">CEO</button><button data-act="role" data-r="keeper" class="'+(!ceo?"on":"")+'">Operator</button></div>'
+  var ceo=S.loginRole==="ceo",um=S.loginMode==="user";
+  return '<div class="login"><div class="card login-card"><div class="logo"><img src="'+LOGO+'" alt="Keepline"></div>'
+   +'<h1>Sign in</h1><p class="sub">'+(um?"Welcome back.":"Who is looking?")+'</p>'
+   +(um?'<div class="fld"><label for="un">Username</label><input id="un" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="e.g. ceo.yourbrand" value="'+h(S.loginUn||"")+'"></div>'
+    :'<div class="roles" role="group" aria-label="Role"><button data-act="role" data-r="ceo" class="'+(ceo?"on":"")+'">CEO</button><button data-act="role" data-r="keeper" class="'+(!ceo?"on":"")+'">Operator</button></div>')
    +'<div class="fld"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" placeholder="Password"></div>'
    +'<div class="err" role="alert">'+h(S.loginErr)+'</div>'
-   +'<button class="btn accent" data-act="login" '+(S.busy?"disabled":"")+'>'+(S.busy?"Signing in":"Sign in as "+(ceo?"CEO":"Operator"))+'</button></div></div>';
+   +'<button class="btn accent" data-act="login" '+(S.busy?"disabled":"")+'>'+(S.busy?"Signing in":(um?"Sign in":"Sign in as "+(ceo?"CEO":"Operator")))+'</button>'
+   +'<div class="altlogin"><button data-act="loginmode">'+(um?"Use the CEO / Operator login":"Sign in with a username")+'</button><button data-act="signup">Create your account</button></div></div></div>';
 }
 function setupView(){
    return '<div class="setup card"><div class="logo"><img src="'+LOGO+'" alt="Keepline"></div><h1 style="font-weight:500;letter-spacing:-.03em">One more step</h1>'
@@ -877,14 +896,14 @@ function setVal(g,id,f,v){
 }
 async function submitCheckin(){
   var now=new Date().toISOString(),payload=clone(S.today);
-  var r=await sb.from("checkins").upsert({day:todayISO(),status:"submitted",payload:payload,submitted_at:now,back_on:null,away_note:null},{onConflict:"day"});
+  var r=await sb.from("checkins").upsert({day:todayISO(),status:"submitted",payload:payload,submitted_at:now,back_on:null,away_note:null},{onConflict:"brand_id,day"});
   if(r.error)throw r.error;
   S.saved=payload;S.submittedAt=now;
   if(payload.noleads){var lf=openFlag("section","leads");if(lf){var rr=await sb.from("flags").update({open:false}).eq("id",lf.id);if(!rr.error)lf.open=false}}
   render();toast("Submitted. "+CEO()+" sees it right away.");
 }
 async function goAway(back,note){
-  var r=await sb.from("checkins").upsert({day:todayISO(),status:"away",back_on:back||null,away_note:note||null},{onConflict:"day"});
+  var r=await sb.from("checkins").upsert({day:todayISO(),status:"away",back_on:back||null,away_note:note||null},{onConflict:"brand_id,day"});
   if(r.error)throw r.error;
   S.away={on:true,back:back,note:note};closeModal();render();toast("Marked away. "+CEO()+" can see it.");
 }
@@ -949,6 +968,10 @@ document.addEventListener("click",function(e){
  if(a==="close"){closeModal();return}
   if(a==="role"){S.loginRole=el.getAttribute("data-r");S.loginErr="";render();return}
   if(a==="login"){doLogin();return}
+  if(a==="loginmode"){S.loginMode=S.loginMode==="user"?"role":"user";S.loginErr="";render();return}
+  if(a==="signup"){if(window.KLX)window.KLX.signup();return}
+  if(a==="upgrade"){if(window.KLX)window.KLX.upgrade();return}
+  if(a==="account"){if(window.KLX)window.KLX.account();return}
   if(a==="signout"){if(rt){sb.removeChannel(rt);rt=null}sb.auth.signOut().then(function(){S.role=null;S.items=[];S.flags=[];S.loginErr="";render()});return}
   if(a==="nav"){S.view=el.getAttribute("data-v");render();if(S.view==="perf")guard(async function(){await loadHist();render()});return}
   if(a==="perf"){S.perf=el.getAttribute("data-p");render();return}
