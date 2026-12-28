@@ -3,7 +3,7 @@
 "use strict";
 var A=window.KLAPI;if(!A||window.KLT)return;
 var h=A.h;
-var T={timers:[],todos:[],skew:0,ac:null,tk:null,inited:false,ch:null,kind:"",f:{min:10,label:"",loop:false},rings:[],alarm:null,title0:"",showDone:false,dirty:0};
+var T={timers:[],todos:[],skew:0,ac:null,tk:null,inited:false,ch:null,open:false,ctab:"ck",f:{min:10,label:"",loop:false},rings:[],alarm:null,title0:"",showDone:false,dirty:0,noteT:null,obs:null};
 var P={
  clock:'<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4.2l2.6 1.6M9.5 2.5h5M12 6V2.5"/>',
  todo:'<rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="m8.5 12.3 2.5 2.6 4.6-5.2"/>',
@@ -43,14 +43,14 @@ function beepAt(a,when,f,dur,nodes){
   o.connect(g);g.connect(a.destination);o.start(when);o.stop(when+dur+0.05);
   if(nodes){nodes.push(o);o.onended=function(){var i=nodes.indexOf(o);if(i>-1)nodes.splice(i,1)}}
 }
-function pattern(a,when,nodes){for(var g=0;g<3;g++){var b=when+g*1.2;beepAt(a,b,880,.16,nodes);beepAt(a,b+.24,880,.16,nodes);beepAt(a,b+.48,1175,.3,nodes)}}
+function pattern(a,when,nodes,n){for(var g=0;g<(n||3);g++){var b=when+g*1.2;beepAt(a,b,880,.16,nodes);beepAt(a,b+.24,880,.16,nodes);beepAt(a,b+.48,1175,.3,nodes)}}
 function ringTime(t,k){return startMs(t)+k*t.secs*1000}
 /* sound is queued on the audio clock ahead of time, so it still rings on time in a background tab */
 function sched(t){
   var a=T.ac;if(!a||a.state!=="running"||!running(t))return;
   if(!t._nodes)t._nodes=[];
   var cur=cyc(t),from=Math.max(t._sch||0,cur)+1,to=t.loop?cur+10:1;
-  for(var k=from;k<=to;k++){var d=(ringTime(t,k)-nowMs())/1000;if(d<-1)continue;pattern(a,a.currentTime+Math.max(d,0),t._nodes);t._sch=k}
+  for(var k=from;k<=to;k++){var d=(ringTime(t,k)-nowMs())/1000;if(d<-1)continue;pattern(a,a.currentTime+Math.max(d,0),t._nodes,t.kind==="hourly"?1:3);t._sch=k}
 }
 function unsched(t){(t._nodes||[]).slice().forEach(function(o){try{o.stop()}catch(e){}});t._nodes=[];t._sch=0}
 function schedAll(){T.timers.forEach(sched)}
@@ -65,44 +65,60 @@ function loadPre(){try{var v=JSON.parse(localStorage.getItem("kl_tpre")||"[]");r
 function savePre(v){try{localStorage.setItem("kl_tpre",JSON.stringify(v.slice(0,8)))}catch(e){}}
 async function loadTimers(){
   if(!db())return;
-  var r=await db().from("timers").select("*").order("id",{ascending:false}).limit(30);
-  if(r.error)return;
+  var rs=await Promise.all([db().from("timers").select("*").eq("status","running").order("id",{ascending:false}),db().from("timers").select("*").eq("kind","timer").neq("status","running").order("id",{ascending:false}).limit(8)]);
+  if(rs[0].error||rs[1].error)return;
   var old={};T.timers.forEach(function(t){old[t.id]=t});
-  T.timers=(r.data||[]).map(function(row){var o=old[row.id];row._seen=o?o._seen:cyc(row);row._sch=o?o._sch:0;row._nodes=o?o._nodes:[];return row});
+  T.timers=(rs[0].data||[]).concat(rs[1].data||[]).map(function(row){var o=old[row.id];row._seen=o?o._seen:cyc(row);row._sch=o?o._sch:0;row._nodes=o?o._nodes:[];return row});
   Object.keys(old).forEach(function(id){var n=T.timers.filter(function(t){return String(t.id)===id})[0];if(!n||(!running(n)&&running(old[id])&&n.status==="stopped"))unsched(old[id])});
   if(audioOn())schedAll();
-  paintList();
+  paintAll();
+}
+function hourRow(){return T.timers.filter(function(t){return t.kind==="hourly"&&running(t)})[0]}
+async function hourToggle(){
+  var h0=hourRow();unlock();
+  if(h0){T.timers=T.timers.filter(function(x){return x!==h0});unsched(h0);paintAll();var d0=await db().from("timers").delete().eq("id",h0.id);if(d0.error){A.toast("Could not turn it off.");loadTimers()}else A.toast("Hourly chime is off.");return}
+  var d=new Date();d.setMinutes(0,0,0);
+  var r=await db().from("timers").insert({secs:3600,loop:true,kind:"hourly",label:"Hourly chime",started_at:new Date(d.getTime()-T.skew).toISOString()}).select().single();
+  if(r.error){A.toast("Could not turn it on: "+r.error.message);return}
+  var row=r.data;row._seen=cyc(row);row._sch=0;row._nodes=[];T.timers.unshift(row);sched(row);paintAll();A.toast("Hourly chime is on. It rings at the start of every hour.");
 }
 async function tStart(){
   var mins=T.f.min;if(!(mins>0)){A.toast("Enter the minutes first.");return}
   var secs=Math.round(mins*60);if(secs<10||secs>86400){A.toast("Pick between 10 seconds and 24 hours.");return}
   unlock();var t0=Date.now();
-  var r=await db().from("timers").insert({secs:secs,label:(T.f.label||"").trim().slice(0,60),loop:!!T.f.loop}).select().single();
+  var r=await db().from("timers").insert({kind:"timer",secs:secs,label:(T.f.label||"").trim().slice(0,60),loop:!!T.f.loop}).select().single();
   if(r.error){A.toast("Could not start the timer: "+r.error.message);return}
   var row=r.data;T.skew=Date.parse(row.started_at)-(t0+Date.now())/2;
   row._seen=0;row._sch=0;row._nodes=[];T.timers.unshift(row);
-  sched(row);paintList();tick();A.toast("Timer started.");
+  sched(row);paintAll();tick();A.toast("Timer started.");
 }
 async function tStop(id){
   var t=T.timers.filter(function(x){return x.id===id})[0];if(!t)return;
-  t.status="stopped";unsched(t);paintList();tick();
+  t.status="stopped";unsched(t);paintAll();tick();
   var r=await db().from("timers").update({status:"stopped"}).eq("id",id);
   if(r.error){A.toast("Could not stop it: "+r.error.message);loadTimers()}
 }
 async function tDel(id){
-  T.timers=T.timers.filter(function(x){return x.id!==id});paintList();
+  T.timers=T.timers.filter(function(x){return x.id!==id});paintAll();
   var r=await db().from("timers").delete().eq("id",id);if(r.error){A.toast("Could not remove it.");loadTimers()}
 }
 async function tClear(){
-  T.timers=T.timers.filter(running);paintList();
+  T.timers=T.timers.filter(running);paintAll();
   var r=await db().from("timers").delete().neq("status","running");if(r.error)loadTimers()
 }
 function tAgain(id){
   var t=T.timers.filter(function(x){return x.id===id})[0];if(!t)return;
   T.f.min=t.secs/60;T.f.label=t.label||"";T.f.loop=!!t.loop;tStart();
 }
+function chimeNote(t,c,played,late){
+  var d=new Date(startMs(t)+c*3600000);var hh=d.getHours(),ap=hh>=12?"PM":"AM";hh=hh%12||12;
+  var n=el("tlnote");if(n){n.innerHTML=svg("clock",16)+'<span>'+hh+':'+p2(d.getMinutes())+' '+ap+' \u00b7 Hourly chime</span><button data-tl="note-x" aria-label="Dismiss">'+svg("x",13)+'</button>';n.hidden=false;clearTimeout(T.noteT);T.noteT=setTimeout(function(){n.hidden=true},15000)}
+  var a=T.ac;if(a&&a.state==="running"&&late<8&&!played)pattern(a,a.currentTime+.05,null,1);
+  if(navigator.vibrate){try{navigator.vibrate([200,100,200])}catch(e){}}
+}
 function fire(t,c){
   var late=elapsed(t)-c*t.secs,played=(t._sch||0)>=c;
+  if(t.kind==="hourly"){chimeNote(t,c,played,late);return}
   T.rings=T.rings.filter(function(r){return r.id!==t.id});
   T.rings.unshift({id:t.id,label:t.label,secs:t.secs,loop:t.loop});
   renderRing();
@@ -136,27 +152,27 @@ function renderRing(){
 async function loadTodos(){
   if(!db()||!ceo())return;
   var r=await db().from("todos").select("*").order("id",{ascending:true}).limit(500);
-  if(r.error)return;T.todos=r.data||[];paintList();
+  if(r.error)return;T.todos=r.data||[];paintTodo();
 }
 async function tdAdd(){
   var i=el("td-in"),d=el("td-due");if(!i)return;var v=i.value.trim();if(!v){i.focus();return}
   i.value="";var due=d&&d.value?d.value:null;
   var r=await db().from("todos").insert({body:v.slice(0,300),due:due}).select().single();
   if(r.error){i.value=v;A.toast("Could not add the task: "+r.error.message);return}
-  T.todos.push(r.data);paintList();i.focus();
+  T.todos.push(r.data);paintTodo();i.focus();
 }
 async function tdTick(id){
   var t=T.todos.filter(function(x){return x.id===id})[0];if(!t)return;
-  var nd=!t.done;t.done=nd;t.done_at=nd?new Date().toISOString():null;paintList();
+  var nd=!t.done;t.done=nd;t.done_at=nd?new Date().toISOString():null;paintTodo();
   var r=await db().from("todos").update({done:nd,done_at:t.done_at}).eq("id",id);
   if(r.error){A.toast("Could not save that.");loadTodos()}
 }
 async function tdDel(id){
-  T.todos=T.todos.filter(function(x){return x.id!==id});paintList();
+  T.todos=T.todos.filter(function(x){return x.id!==id});paintTodo();
   var r=await db().from("todos").delete().eq("id",id);if(r.error){A.toast("Could not delete it.");loadTodos()}
 }
 async function tdClear(){
-  T.todos=T.todos.filter(function(x){return !x.done});paintList();
+  T.todos=T.todos.filter(function(x){return !x.done});paintTodo();
   var r=await db().from("todos").delete().eq("done",true);if(r.error)loadTodos()
 }
 function tdItem(t){
@@ -180,9 +196,10 @@ function cardHTML(t){
    +'<div class="tlacts">'+(live?'<button class="btn ghost small" data-tl="t-stop" data-id="'+t.id+'">'+svg("stop",14)+'Stop</button>':'<button class="btn ghost small" data-tl="t-again" data-id="'+t.id+'">'+svg("play",14)+'Run again</button><button class="ckflagbtn" data-tl="t-del" data-id="'+t.id+'" aria-label="Remove">'+svg("x",15)+'</button>')+'</div></div>';
 }
 function timerListHTML(){
-  var run=T.timers.filter(running),fin=T.timers.filter(function(t){return !running(t)});
-  var out=run.length?'<div class="tlh">Running</div>'+run.map(cardHTML).join(""):'<div class="nempty">'+svg("clock",24)+'<b>No timer running</b><span>Pick a time above and press Start.</span></div>';
-  if(fin.length)out+='<div class="tlh">Finished <button class="tdtog red" data-tl="t-clear">Clear</button></div>'+fin.slice(0,6).map(cardHTML).join("");
+  var all=T.timers.filter(function(t){return t.kind!=="hourly"});
+  var run=all.filter(running),fin=all.filter(function(t){return !running(t)});
+  var out=run.length?'<div class="tlh">Running</div>'+run.map(cardHTML).join(""):'';
+  if(fin.length)out+='<div class="tlh">Finished <button class="tdtog red" data-tl="t-clear">Clear</button></div>'+fin.slice(0,5).map(cardHTML).join("");
   return out;
 }
 function startLbl(){var b=el("tl-startlbl");if(b){var m=T.f.min;b.textContent=m>0?"Start "+durText(Math.round(m*60)):"Start timer"}}
@@ -191,42 +208,70 @@ function chipsHTML(){
   return pr.map(function(m){return '<button class="tlchip'+(T.f.min===m?" on":"")+'" data-tl="t-pre" data-m="'+m+'">'+m+' min</button>'}).join("")
    +mine.map(function(p,i){return '<span class="tlchip mine"><button data-tl="t-mine" data-i="'+i+'">'+h(p.l||durText(Math.round(p.m*60)))+(p.l?' \u00b7 '+h(durText(Math.round(p.m*60))):'')+(p.k?' \u00b7 loop':'')+'</button><button data-tl="t-minedel" data-i="'+i+'" aria-label="Remove preset">'+svg("x",12)+'</button></span>'}).join("");
 }
-function timerBody(){
-  return '<div class="tlform"><div class="tlchips" id="tl-chips">'+chipsHTML()+'</div>'
-   +'<div class="tlrow"><label>Minutes<input id="tl-min" type="number" inputmode="decimal" min="0.5" max="1440" step="any" value="'+(T.f.min>0?T.f.min:"")+'"></label><label class="grow">Label (optional)<input id="tl-label" type="text" maxlength="60" placeholder="Deep work, call prep..." value="'+h(T.f.label)+'"></label></div>'
-   +'<label class="tlloop"><input id="tl-loop" type="checkbox"'+(T.f.loop?" checked":"")+'><span>'+svg("loop",16)+' Loop: ring again and again every time it ends</span></label>'
-   +'<div class="tlbtns"><button class="btn accent" data-tl="t-start">'+svg("play",15)+'<span id="tl-startlbl"></span></button><button class="btn ghost small" data-tl="t-save">Save as preset</button></div>'
-   +(A.S.pushOn?'':'<p class="tlhint">Notifications are off on this device. Turn them on with the bell icon so a timer can ring when this tab is closed.</p>')
+function hourHTML(){var on=!!hourRow();return '<div class="tlsec tlhour"><div><b>Hourly chime</b><small>'+(on?"On. Rings at the start of every hour.":"Rings at the start of every hour.")+'</small></div><button class="tlsw'+(on?" on":"")+'" role="switch" aria-checked="'+on+'" aria-label="Hourly chime" data-tl="hour-toggle"><i></i></button></div>'}
+function panelBody(){
+  return '<div class="tlph"><b>Timers</b><button class="circ" data-tl="fab-close" aria-label="Close">'+svg("x",16)+'</button></div>'
+   +'<div id="tlhour">'+hourHTML()+'</div>'
+   +'<div class="tlsec tlform"><div><b>Focus timer</b><small>Time-box a task, like refreshing search results and deciding if a company is worth reaching out to.</small></div><div class="tlchips" id="tl-chips">'+chipsHTML()+'</div>'
+   +'<div class="tlrow"><label>Minutes<input id="tl-min" type="number" inputmode="decimal" min="0.5" max="1440" step="any" value="'+(T.f.min>0?T.f.min:"")+'"></label><label class="grow">Label (optional)<input id="tl-label" type="text" maxlength="60" placeholder="Search results, company ideas..." value="'+h(T.f.label)+'"></label></div>'
+   +'<label class="tlloop"><input id="tl-loop" type="checkbox"'+(T.f.loop?" checked":"")+'><span>'+svg("loop",16)+' Loop: ring again every time it ends</span></label>'
+   +'<div class="tlbtns"><button class="btn accent" data-tl="t-start">'+svg("play",15)+'<span id="tl-startlbl"></span></button><button class="btn ghost small" data-tl="t-save">Save preset</button></div>'
+   +(A.S.pushOn?'':'<p class="tlhint">Notifications are off on this device. Turn them on with the bell icon so timers can ring when this tab is closed.</p>')
    +'</div><div id="tlist">'+timerListHTML()+'</div>';
 }
 function todoBody(){
-  return '<div class="tdadd"><input id="td-in" type="text" maxlength="300" placeholder="Add a task, press Enter" autocomplete="off"><input id="td-due" type="date" aria-label="Due date"><button class="btn accent small" data-tl="td-add">Add</button></div><div id="tlist">'+todoListHTML()+'</div>';
+  return '<div class="tdadd"><input id="td-in" type="text" maxlength="300" placeholder="Add a task" autocomplete="off"><input id="td-due" type="date" aria-label="Due date"><button class="btn accent small" data-tl="td-add">Add</button></div><div id="tdlist">'+todoListHTML()+'</div>';
 }
-function paint(){var b=document.querySelector("#tldraw .tlbody");if(!b)return;b.innerHTML=T.kind==="todo"?todoBody():timerBody();if(T.kind==="timer")startLbl()}
-function paintList(){
-  var l=el("tlist");if(l){var a=document.activeElement;if(a&&l.contains(a)&&/INPUT|TEXTAREA/.test(a.tagName))return;l.innerHTML=T.kind==="todo"?todoListHTML():timerListHTML()}
+function paintPanel(){var p=el("tlpanel");if(!p)return;p.hidden=!T.open;if(T.open&&!p.dataset.on){p.innerHTML=panelBody();p.dataset.on="1";startLbl()}if(!T.open)p.dataset.on=""}
+function paintAll(){
+  var l=el("tlist");if(l)l.innerHTML=timerListHTML();
+  var hs=el("tlhour");if(hs)hs.innerHTML=hourHTML();
   badges();
 }
-function openDrawer(kind){
-  if(kind==="todo"&&!ceo())return;
-  closeDrawer(true);["ckdraw","ndraw","nwrap"].forEach(function(i){var o=el(i);if(o)o.remove()});
-  T.kind=kind;unlock();
-  var w=document.createElement("div");w.id="tldraw";
-  w.innerHTML='<div class="nscrim" data-tl="close"></div><aside class="ndrawer" role="dialog" aria-modal="true" aria-label="'+(kind==="todo"?"To-do list":"Timer")+'"><div class="ndh"><span class="nic big">'+svg(kind==="todo"?"todo":"clock",20)+'</span><div><small>'+(kind==="todo"?"Only you can see this":"Rings even when this tab is closed")+'</small><b>'+(kind==="todo"?"My to-do list":"Timer")+'</b></div><button class="circ" data-tl="close" aria-label="Close">'+svg("x",17)+'</button></div><div class="ndb tlbody"></div></aside>';
-  document.body.appendChild(w);paint();
-  requestAnimationFrame(function(){w.classList.add("on")});
-  if(kind==="timer")loadTimers();else{loadTodos();setTimeout(function(){var i=el("td-in");if(i&&window.innerWidth>700)i.focus()},260)}
+function paintTodo(){var l=el("tdlist");if(l)l.innerHTML=todoListHTML();var t=document.querySelector(".tltabs");if(t)t.innerHTML=tabsHTML();badges()}
+function openCount(){return T.todos.filter(function(t){return !t.done}).length}
+function setPanel(on){T.open=on;if(on){unlock();var p=el("tlpanel");if(p)p.dataset.on="";paintPanel();loadTimers()}else paintPanel();var f=document.querySelector(".tlfab");if(f)f.classList.toggle("open",on)}
+function mount(){
+  if(el("tlw"))return;
+  var w=document.createElement("div");w.id="tlw";
+  w.innerHTML='<div class="tlpanel" id="tlpanel" hidden></div><div class="tlnote" id="tlnote" hidden></div><button class="tlfab" data-tl="fab" aria-label="Timers" title="Timers">'+svg("clock",22)+'<span class="tlfablive"></span></button>';
+  document.body.appendChild(w);
 }
-function closeDrawer(now){var w=el("tldraw");if(!w)return;T.kind="";if(now){w.remove();return}w.classList.remove("on");setTimeout(function(){w.remove()},230)}
+function unmount(){var w=el("tlw");if(w)w.remove();T.open=false}
+
+/* ---------- to-do tab inside the checklist drawer (CEO) ---------- */
+function tabsHTML(){var n=openCount();return '<button class="'+(T.ctab==="todo"?"on":"")+'" data-tl="ctab" data-v="todo">My to-do'+(n?' <i class="tdn">'+n+'</i>':'')+'</button><button class="'+(T.ctab==="ck"?"on":"")+'" data-tl="ctab" data-v="ck">Checklist</button>'}
+function setTab(w,tab){
+  T.ctab=tab;w.classList.toggle("tdmode",tab==="todo");
+  var t=w.querySelector(".tltabs");if(t)t.innerHTML=tabsHTML();
+  var s=w.querySelector(".ndh small"),b=w.querySelector(".ndh b");
+  if(tab==="todo"){if(s)s.dataset.o=s.dataset.o||s.textContent,s.textContent="Only you can see this";if(b)b.dataset.o=b.dataset.o||b.textContent,b.textContent="My to-do"}
+  else{if(s&&s.dataset.o)s.textContent=s.dataset.o;if(b&&b.dataset.o)b.textContent=b.dataset.o}
+  if(tab==="todo"){loadTodos();setTimeout(function(){var i=el("td-in");if(i&&window.innerWidth>700)i.focus()},120)}
+}
+function decorate(w){
+  var dh=w.querySelector(".ndh"),cb=w.querySelector(".ckbody");if(!dh||!cb)return;
+  var tabs=document.createElement("div");tabs.className="tltabs";dh.insertAdjacentElement("afterend",tabs);
+  var tb=document.createElement("div");tb.className="ndb tdbody";tb.innerHTML=todoBody();cb.insertAdjacentElement("afterend",tb);
+  setTab(w,T.ctab);
+}
+function watchCk(){
+  if(T.obs||!ceo())return;
+  T.obs=new MutationObserver(function(){var w=el("ckdraw");if(w&&!w.dataset.tlx&&ceo()){w.dataset.tlx="1";decorate(w)}});
+  T.obs.observe(document.body,{childList:true});
+}
 
 /* ---------- header bits ---------- */
 function badges(){
-  var run=T.timers.filter(function(t){return running(t)&&(t.loop||cyc(t)<1)}),nearest=null;
+  var run=T.timers.filter(function(t){return t.kind!=="hourly"&&running(t)&&(t.loop||cyc(t)<1)}),nearest=null;
   run.forEach(function(t){var r=remain(t);if(nearest===null||r<nearest)nearest=r});
-  var tl=document.querySelector(".tmrlive");if(tl){var s=nearest===null?"":fmt(nearest);if(tl.textContent!==s)tl.textContent=s}
-  var tb=document.querySelector(".tbell.tmr");if(tb)tb.classList.toggle("on",nearest!==null);
-  var tdb=document.querySelector(".tdbadge");
-  if(tdb){var n=T.todos.filter(function(t){return !t.done&&t.due&&dayDiff(t.due)<=0}).length,v=n?(n>9?"9+":String(n)):"";if(tdb.textContent!==v)tdb.textContent=v}
+  var tl=document.querySelector(".tlfablive");if(tl){var s=nearest===null?"":fmt(nearest);if(tl.textContent!==s)tl.textContent=s}
+  var tb=document.querySelector(".tlfab");if(tb){tb.classList.toggle("run",nearest!==null);tb.classList.toggle("hr",!!hourRow())}
+  if(ceo()){
+    var ck=document.querySelector(".tbell.tck");
+    if(ck){var tdb=ck.querySelector(".tdbadge");if(!tdb){tdb=document.createElement("i");tdb.className="nbadge tdbadge";ck.appendChild(tdb)}
+      var n=T.todos.filter(function(t){return !t.done&&t.due&&dayDiff(t.due)<=0}).length,v=n?(n>9?"9+":String(n)):"";if(tdb.textContent!==v)tdb.textContent=v}
+  }
 }
 function tick(){
   T.timers.forEach(function(t){
@@ -239,7 +284,7 @@ function tick(){
     var pg=document.querySelector('[data-tpg="'+t.id+'"]');if(pg)pg.style.width=Math.min(100,Math.max(0,(1-rm/t.secs)*100)).toFixed(1)+"%";
     if(t.loop&&audioOn()&&((t._sch||0)-c)<5)sched(t);
   });
-  if(T.dirty){T.dirty=0;paintList()}
+  if(T.dirty){T.dirty=0;paintAll()}
   badges();
 }
 function sub(){
@@ -252,6 +297,7 @@ function sub(){
 }
 function init(){
   if(T.inited||!A.S.role)return;T.inited=true;
+  mount();watchCk();
   loadTimers().catch(function(){});if(ceo())loadTodos().catch(function(){});
   sub();clearInterval(T.tk);T.tk=setInterval(tick,500);
 }
@@ -259,23 +305,24 @@ function reset(){
   T.inited=false;clearInterval(T.tk);T.tk=null;clearInterval(T.alarm);T.alarm=null;
   T.timers.forEach(unsched);T.timers=[];T.todos=[];T.rings=[];
   if(T.ch&&db()){try{db().removeChannel(T.ch)}catch(e){}}T.ch=null;
-  var o=el("tring");if(o)o.remove();closeDrawer(true);
+  if(T.obs){T.obs.disconnect();T.obs=null}
+  var o=el("tring");if(o)o.remove();unmount();
   if(T.title0){document.title=T.title0;T.title0=""}
 }
-function btns(isCeo){
-  return (isCeo?'<button class="tbell tdo" data-tl="todo" aria-label="My to-do list" title="My to-do list">'+svg("todo",18)+'<i class="nbadge tdbadge"></i></button>':'')
-   +'<button class="tbell tmr'+(isCeo?'':' solo')+'" data-tl="timer" aria-label="Timer" title="Timer">'+svg("clock",18)+'<span class="tmrlive"></span></button>';
-}
-window.KLT={btns:btns,init:init,reset:reset};
+window.KLT={init:init,reset:reset,btns:function(){return ""}};
 
 /* ---------- events ---------- */
 ["pointerdown","click","touchend","keydown"].forEach(function(ev){document.addEventListener(ev,function(){if(T.inited)unlock()},{passive:true})});
 document.addEventListener("click",function(e){
-  var b=e.target.closest?e.target.closest("[data-tl]"):null;if(!b)return;
+  var tg=e.target;
+  if(T.open&&tg.closest&&!tg.closest("#tlw")&&!tg.closest("#tring"))setPanel(false);
+  var b=tg.closest?tg.closest("[data-tl]"):null;if(!b)return;
   var a=b.getAttribute("data-tl"),id=+b.getAttribute("data-id")||0;
-  if(a==="timer"){openDrawer("timer");return}
-  if(a==="todo"){openDrawer("todo");return}
-  if(a==="close"){closeDrawer();return}
+  if(a==="fab"){setPanel(!T.open);return}
+  if(a==="fab-close"){setPanel(false);return}
+  if(a==="note-x"){var n=el("tlnote");if(n)n.hidden=true;return}
+  if(a==="hour-toggle"){hourToggle();return}
+  if(a==="ctab"){var w=el("ckdraw");if(w)setTab(w,b.getAttribute("data-v"));return}
   if(a==="ring-ok"){dismiss();return}
   if(a==="ring-stop"){tStop(id);dismiss();return}
   if(a==="t-start"){tStart();return}
@@ -284,7 +331,7 @@ document.addEventListener("click",function(e){
   if(a==="t-del"){tDel(id);return}
   if(a==="t-clear"){tClear();return}
   if(a==="t-pre"){T.f.min=+b.getAttribute("data-m");var m=el("tl-min");if(m)m.value=T.f.min;var c=el("tl-chips");if(c)c.innerHTML=chipsHTML();startLbl();return}
-  if(a==="t-mine"){var p=loadPre()[+b.getAttribute("data-i")];if(!p)return;T.f.min=p.m;T.f.label=p.l||"";T.f.loop=!!p.k;paint();return}
+  if(a==="t-mine"){var p=loadPre()[+b.getAttribute("data-i")];if(!p)return;T.f.min=p.m;T.f.label=p.l||"";T.f.loop=!!p.k;var pp=el("tlpanel");if(pp)pp.dataset.on="";paintPanel();return}
   if(a==="t-minedel"){var v=loadPre();v.splice(+b.getAttribute("data-i"),1);savePre(v);var c2=el("tl-chips");if(c2)c2.innerHTML=chipsHTML();return}
   if(a==="t-save"){
     if(!(T.f.min>0)){A.toast("Enter the minutes first.");return}
@@ -294,11 +341,11 @@ document.addEventListener("click",function(e){
   if(a==="td-add"){tdAdd();return}
   if(a==="td-tick"){tdTick(id);return}
   if(a==="td-del"){tdDel(id);return}
-  if(a==="td-tog"){T.showDone=!T.showDone;paintList();return}
+  if(a==="td-tog"){T.showDone=!T.showDone;paintTodo();return}
   if(a==="td-clear"){tdClear();return}
 });
 document.addEventListener("keydown",function(e){
-  if(e.key==="Escape"){if(T.rings.length)dismiss();else if(el("tldraw"))closeDrawer();return}
+  if(e.key==="Escape"){if(T.rings.length)dismiss();else if(T.open)setPanel(false);return}
   var t=e.target;if(!t||!t.id)return;
   if(e.key==="Enter"&&t.id==="td-in"){e.preventDefault();tdAdd()}
   if(e.key==="Enter"&&(t.id==="tl-min"||t.id==="tl-label")){e.preventDefault();tStart()}
@@ -315,30 +362,39 @@ try{if(db()&&db().auth)db().auth.onAuthStateChange(function(ev){if(ev==="SIGNED_
 /* ---------- styles ---------- */
 var css=''
 +'.nbadge:empty{display:none}'
-+'.tbell.tdo,.tbell.tmr{margin-right:8px}'
-+'.tbell.tmr.on{background:#FFF1E8;color:#F26A1B}'
-+'.tmrlive{position:absolute;left:50%;top:100%;transform:translate(-50%,5px);font-size:11px;font-weight:700;background:#141414;color:#fff;padding:1px 7px;border-radius:9px;white-space:nowrap;font-variant-numeric:tabular-nums;z-index:3;pointer-events:none}'
-+'.tmrlive:empty{display:none}'
-+'#tldraw .nscrim{position:fixed;inset:0;z-index:80;background:rgba(20,20,20,.28);opacity:0;transition:opacity .2s}'
-+'#tldraw.on .nscrim{opacity:1}#tldraw.on .ndrawer{transform:none}'
-+'.tlform{background:#F6F6F4;border-radius:16px;padding:14px;margin:4px 0 14px;display:flex;flex-direction:column;gap:10px}'
++'#tlw{position:fixed;right:18px;bottom:18px;z-index:70;display:flex;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none}'
++'#tlw>*{pointer-events:auto}'
++'.tlfab{display:inline-flex;align-items:center;gap:8px;height:52px;min-width:52px;padding:0 15px;border-radius:999px;border:0;background:#141414;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.25);cursor:pointer;font:inherit;font-weight:700;font-size:15px;justify-content:center;position:relative}'
++'.tlfab.run,.tlfab.open{background:#F26A1B}'
++'.tlfab.hr::after{content:"";position:absolute;top:8px;right:8px;width:8px;height:8px;border-radius:50%;background:#F26A1B;box-shadow:0 0 0 2px #141414}.tlfab.run.hr::after,.tlfab.open.hr::after{background:#fff;box-shadow:0 0 0 2px #F26A1B}'
++'.tlfablive{font-variant-numeric:tabular-nums}.tlfablive:empty{display:none}'
++'.tlpanel{width:340px;max-width:calc(100vw - 28px);max-height:min(74vh,620px);overflow:auto;background:#fff;border-radius:22px;box-shadow:0 18px 60px rgba(0,0,0,.22);padding:14px 16px 16px}'
++'.tlpanel[hidden],.tlnote[hidden]{display:none}'
++'.tlph{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px}.tlph b{font-size:17px}'
++'.tlsec{background:#F6F6F4;border-radius:16px;padding:12px 14px;margin:0 0 10px}.tlsec b{font-size:14px}.tlsec small{display:block;font-size:12px;color:#8a8a85;line-height:1.4;margin-top:2px}'
++'.tlhour{display:flex;align-items:center;justify-content:space-between;gap:12px}'
++'.tlsw{flex:none;width:46px;height:28px;border-radius:999px;border:0;background:#D6D5D0;position:relative;cursor:pointer;padding:0;transition:background .15s}.tlsw i{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .15s;box-shadow:0 1px 3px rgba(0,0,0,.25)}.tlsw.on{background:#F26A1B}.tlsw.on i{transform:translateX(18px)}'
++'.tlform{display:flex;flex-direction:column;gap:10px}'
++'.tlnote{display:flex;align-items:center;gap:8px;background:#141414;color:#fff;border-radius:999px;padding:9px 10px 9px 14px;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.25)}.tlnote button{border:0;background:rgba(255,255,255,.16);color:#fff;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;cursor:pointer;padding:0}'
 +'.tlchips{display:flex;flex-wrap:wrap;gap:6px}'
-+'.tlchip{border:1px solid #E4E3DF;background:#fff;color:inherit;border-radius:999px;padding:7px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:4px}'
++'.tlchip{border:1px solid #E4E3DF;background:#fff;color:inherit;border-radius:999px;padding:6px 11px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:4px}'
 +'.tlchip.on{background:#F26A1B;border-color:#F26A1B;color:#fff}'
-+'.tlchip.mine{padding:0;overflow:hidden;gap:0}.tlchip.mine button{border:0;background:none;font:inherit;font-weight:600;color:inherit;cursor:pointer;padding:7px 8px 7px 12px}.tlchip.mine button+button{padding:7px 10px 7px 4px;color:#8a8a85;display:grid;place-items:center}'
-+'.tlrow{display:flex;gap:10px;flex-wrap:wrap}.tlrow label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#6b6b66;width:96px}.tlrow label.grow{flex:1;min-width:140px;width:auto}'
-+'.tlrow input{border:1px solid #E4E3DF;border-radius:12px;padding:10px 12px;font:inherit;font-size:15px;background:#fff;color:#141414;width:100%}.tlrow input:focus,.tdadd input:focus{outline:none;border-color:#F26A1B}'
-+'.tlloop{display:flex;align-items:center;gap:10px;font-size:14px;cursor:pointer}.tlloop input{width:18px;height:18px;accent-color:#F26A1B;flex:none}.tlloop span{display:inline-flex;align-items:center;gap:6px}'
-+'.tlbtns{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.tlbtns .btn.accent{flex:1;justify-content:center}'
++'.tlchip.mine{padding:0;overflow:hidden;gap:0}.tlchip.mine button{border:0;background:none;font:inherit;font-weight:600;color:inherit;cursor:pointer;padding:6px 8px 6px 11px}.tlchip.mine button+button{padding:6px 10px 6px 4px;color:#8a8a85;display:grid;place-items:center}'
++'.tlrow{display:flex;gap:10px;flex-wrap:wrap}.tlrow label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#6b6b66;width:84px}.tlrow label.grow{flex:1;min-width:120px;width:auto}'
++'.tlrow input{border:1px solid #E4E3DF;border-radius:12px;padding:9px 11px;font:inherit;font-size:15px;background:#fff;color:#141414;width:100%}.tlrow input:focus,.tdadd input:focus{outline:none;border-color:#F26A1B}'
++'.tlloop{display:flex;align-items:center;gap:10px;font-size:13px;cursor:pointer}.tlloop input{width:18px;height:18px;accent-color:#F26A1B;flex:none}.tlloop span{display:inline-flex;align-items:center;gap:6px}'
++'.tlbtns{display:flex;gap:8px;align-items:center}.tlbtns .btn.accent{flex:1;justify-content:center}'
 +'.tlhint{margin:0;font-size:12px;color:#8a8a85;line-height:1.45}'
-+'.tlh{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#8a8a85;margin:14px 0 8px}'
-+'.tlcard{border:1px solid #ECEBE7;border-radius:18px;padding:14px;margin:0 0 10px;display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center}'
-+'.tlcard.fin{opacity:.78}.tlc1 b{font-size:15px;display:block}.tlc1 small{font-size:12px;color:#8a8a85}'
-+'.tlclock{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em;text-align:right}.tlclock.fin{font-size:15px;color:#8a8a85}'
++'.tlh{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#8a8a85;margin:12px 0 8px}'
++'.tlcard{border:1px solid #ECEBE7;border-radius:18px;padding:12px 14px;margin:0 0 10px;display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center}'
++'.tlcard.fin{opacity:.78}.tlc1 b{font-size:15px;display:block;word-break:break-word}.tlc1 small{font-size:12px;color:#8a8a85}'
++'.tlclock{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em;text-align:right}.tlclock.fin{font-size:15px;color:#8a8a85}'
 +'.tlbar{grid-column:1/-1;height:6px;border-radius:3px;background:#EFEEEA;overflow:hidden}.tlbar i{display:block;height:100%;width:0;background:#F26A1B;border-radius:3px}'
 +'.tlacts{grid-column:1/-1;display:flex;gap:8px;align-items:center;justify-content:flex-end}'
-+'.tdadd{display:flex;gap:8px;margin:4px 0 14px;flex-wrap:wrap}.tdadd input[type=text]{flex:1;min-width:150px}'
-+'.tdadd input{border:1px solid #E4E3DF;border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;background:#fff;color:#141414}'
++'.tltabs{display:flex;gap:6px;padding:0 22px 6px}.tltabs button{flex:1;border:0;background:#F1F0ED;color:#3a3a38;border-radius:999px;padding:9px 12px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}.tltabs button.on{background:#141414;color:#fff}.tltabs .tdn{font-style:normal;font-size:11px;background:#F26A1B;color:#fff;border-radius:9px;padding:0 6px;line-height:17px}.tltabs .tdn:empty,.tltabs .tdn.z{display:none}'
++'#ckdraw .tdbody{display:none}#ckdraw.tdmode .tdbody{display:block}#ckdraw.tdmode .ckbody{display:none}'
++'.tdadd{display:flex;gap:8px;margin:4px 0 14px;flex-wrap:wrap}.tdadd input[type=text]{flex:1;min-width:130px}'
++'.tdadd input{border:1px solid #E4E3DF;border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;background:#fff;color:#141414;min-width:0}'
 +'.tdi .ckt{display:flex;flex-direction:column;gap:3px;word-break:break-word}'
 +'.tdchip{font-size:11px;font-weight:700;color:#6b6b66;background:#F1F0ED;border-radius:999px;padding:2px 8px;align-self:flex-start}.tdchip.now{background:#FFF1E8;color:#F26A1B}.tdchip.late{background:#FDECEA;color:#C0392B}'
 +'.tdh{display:flex;justify-content:space-between;align-items:center;margin:14px 0 6px}'
@@ -349,15 +405,8 @@ var css=''
 +'.tringc b{font-size:22px;display:block}.tringc p{margin:6px 0 4px;color:#6b6b66}.tringc small{color:#8a8a85}'
 +'.tringb{display:flex;gap:8px;justify-content:center;margin-top:16px}.tringb .btn{flex:1;justify-content:center}'
 +'@keyframes tlshake{0%,100%{transform:rotate(0)}20%{transform:rotate(-12deg)}40%{transform:rotate(12deg)}60%{transform:rotate(-8deg)}80%{transform:rotate(8deg)}}'
-+'@media (max-width:700px){'
-+' .top{grid-template-areas:"lg bl us so" "nv nv nv nv" "ck ck ck ck" "td td tm tm"!important}'
-+' .top .right>.tbell.tdo:not(.tck),.top .right>.tbell.tmr:not(.tck){display:flex;width:auto;height:52px;border-radius:20px;background:#fff;box-shadow:var(--shadow);gap:10px;align-items:center;justify-content:center;font-weight:600;font-size:16px}'
-+' .top .right>.tbell.tdo:not(.tck){grid-area:td;margin:0 6px 0 0}.top .right>.tbell.tmr:not(.tck){grid-area:tm;margin:0 0 0 6px}'
-+' .top .right>.tbell.tmr.solo:not(.tck){grid-area:auto;grid-row:4;grid-column:1/-1;margin:0}'
-+' .top .right>.tbell.tdo::after{content:"To-do";order:1}.top .right>.tbell.tmr::after{content:"Timer";order:1}'
-+' .top .right>.tbell.tdo .nbadge{position:static;order:2;margin-left:2px;box-shadow:none}'
-+' .top .right>.tbell.tmr .tmrlive{position:static;transform:none;margin-left:2px;order:2}'
-+'}';
++'.frame{padding-bottom:96px}'
++'@media (max-width:700px){#tlw{right:12px;bottom:12px}.tlpanel{width:calc(100vw - 24px)}}';
 var st=document.createElement("style");st.textContent=css;document.head.appendChild(st);
 if(A.S.role){try{A.render()}catch(e){}init()}
 })();
