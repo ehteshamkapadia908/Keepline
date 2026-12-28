@@ -567,3 +567,19 @@ span.ckbox{cursor:default}
 /* mob2 */
 .heroT .lbl .moodpill{margin-left:10px}
 @media (max-width:700px){.heroT .lbl{width:100%}.heroT .lbl .moodpill{margin-left:auto}}
+
+/* hdr3 */
+.user .bellin{width:34px;height:34px;box-shadow:none;background:#F1F0ED;margin:0 -6px 0 4px;flex:none}
+.user .bellin.off::after{top:6px;right:7px}
+.user .bellin .nbadge{top:-3px;right:-3px}
+.nav{scrollbar-width:none}.nav::-webkit-scrollbar{display:none}
+@media (max-width:700px){
+ .top{grid-template-columns:1fr auto auto;grid-template-areas:"lg us so" "nv nv nv" "ck ck ck"}
+ .top .right>.tck.ceo2::after{content:"My to-do & checklist"}
+ .top .right>.user{max-width:100%}
+}
+@media (max-width:420px){
+ .nav button{padding-left:12px;padding-right:12px}
+ .user>div{display:none}.user{padding-left:6px}
+ .user .bellin{margin:0 -4px 0 0}
+}
