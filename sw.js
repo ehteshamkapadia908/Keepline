@@ -3,9 +3,12 @@ self.addEventListener("activate",function(e){e.waitUntil(self.clients.claim())})
 self.addEventListener("push",function(e){
   var d={};
   try{d=e.data?e.data.json():{}}catch(x){d={title:"Keepline",body:e.data?e.data.text():""}}
-  e.waitUntil(self.registration.showNotification(d.title||"Keepline",{
-    body:d.body||"",icon:"icon-192.png",badge:"icon-192.png",
-    tag:d.tag||"keepline",renotify:true,data:{url:d.url||"./"}
+  var tm=/^timer-/.test(d.tag||"");
+  e.waitUntil(self.clients.matchAll({type:"window",includeUncontrolled:true}).then(function(cs){
+    var vis=cs.some(function(c){return c.visibilityState==="visible"});
+    var o={body:d.body||"",icon:"icon-192.png",badge:"icon-192.png",tag:d.tag||"keepline",renotify:true,data:{url:d.url||"./"}};
+    if(tm){o.requireInteraction=true;o.vibrate=[300,150,300,150,600];if(vis)o.silent=true}
+    return self.registration.showNotification(d.title||"Keepline",o);
   }));
 });
 self.addEventListener("notificationclick",function(e){
