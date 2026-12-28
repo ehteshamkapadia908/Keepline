@@ -409,7 +409,7 @@ function header(){
   var nm=ceo?CEO():KEEPER();
   return '<div class="top"><div class="logo"><img src="'+LOGO+'" alt="Keepline"></div>'
    +'<nav class="nav" aria-label="Sections">'+nav+'</nav>'
-   +'<div class="right">'+(window.KLT?KLT.btns(ceo):"")+'<button class="tbell tck" data-act="ck-open" aria-label="Checklist" title="Checklist">'+ic("list",18)+ckBadge()+'</button><button class="tbell'+(S.pushOn?'':' off')+'" data-act="n-open" aria-label="Notifications" title="Notifications">'+ic("bell",18)+nBadge()+'</button><div class="user" data-act="account" role="button" tabindex="0" title="Account and plan"><span class="av" style="background:'+(ceo?"#F26A1B":"#2F7BF5")+'">'+h(ini(nm))+'</span><div><b>'+h(nm)+planChip()+'</b>'+(nm===(ceo?"CEO":"Operator")?'':'<small>'+(ceo?"CEO":"Operator")+'</small>')+'</div></div>'
+   +'<div class="right"><button class="tbell tck'+(ceo?' ceo2':'')+'" data-act="ck-open" aria-label="'+(ceo?'My to-do and checklist':'Checklist')+'" title="'+(ceo?'My to-do and checklist':'Checklist')+'">'+ic("list",18)+ckBadge()+'</button><div class="user" data-act="account" role="button" tabindex="0" title="Account and plan"><span class="av" style="background:'+(ceo?"#F26A1B":"#2F7BF5")+'">'+h(ini(nm))+'</span><div><b>'+h(nm)+'</b>'+(nm===(ceo?"CEO":"Operator")?'':'<small>'+(ceo?"CEO":"Operator")+'</small>')+'</div><button class="tbell bellin'+(S.pushOn?'':' off')+'" data-act="n-open" aria-label="Notifications" title="Notifications">'+ic("bell",18)+nBadge()+'</button></div>'
    +'<button class="circ signout" data-act="signout" aria-label="Sign out" title="Sign out">'+ic("out",17)+'</button></div></div>';
 }
 
