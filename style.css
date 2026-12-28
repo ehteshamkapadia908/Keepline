@@ -569,8 +569,9 @@ span.ckbox{cursor:default}
 @media (max-width:700px){.heroT .lbl{width:100%}.heroT .lbl .moodpill{margin-left:auto}}
 
 /* hdr3 */
-.user .bellin{width:34px;height:34px;box-shadow:none;background:#F1F0ED;margin:0 -6px 0 4px;flex:none}
+.user .bellin{width:34px;height:34px;box-shadow:none;background:#F1F0ED;margin:0 2px 0 0;flex:none}
 .user .bellin.off::after{top:6px;right:7px}
+.user:has(.bellin){padding-left:6px}
 .user .bellin .nbadge{top:-3px;right:-3px}
 .nav{scrollbar-width:none}.nav::-webkit-scrollbar{display:none}
 @media (max-width:700px){
@@ -581,5 +582,5 @@ span.ckbox{cursor:default}
 @media (max-width:420px){
  .nav button{padding-left:12px;padding-right:12px}
  .user>div{display:none}.user{padding-left:6px}
- .user .bellin{margin:0 -4px 0 0}
+ .user .bellin{margin:0 0 0 0}
 }
