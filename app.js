@@ -184,15 +184,22 @@ async function loadAll(keepDraft){
     sb.from("brands").select("*").limit(1).maybeSingle()
   ]);
   for(var i=0;i<res.length;i++){if(res[i].error)throw res[i].error}
-  S.cfg=res[0].data;S.items=res[1].data.map(mapItem);S.flags=res[2].data.map(mapFlag);S.checkin=res[3].data;S.requests=res[4].data||[];S.latest=(res[5].data&&res[5].data[0])||null;S.comments=(res[6].data||[]).map(mapCmt);S.brand=(res[7]&&res[7].data)||null;
+  var raw=[];for(var j=0;j<res.length;j++)raw.push(res[j].data);
+  applyRaw(raw,keepDraft&&wasDirty);
+  if(S.view==="perf")pre.push(loadHist());
+  await Promise.all(pre);
+  cacheSave(raw);
+}
+function applyRaw(r,keep){
+  S.cfg=r[0];S.items=(r[1]||[]).map(mapItem);S.flags=(r[2]||[]).map(mapFlag);S.checkin=r[3];S.requests=r[4]||[];S.latest=(r[5]&&r[5][0])||null;S.comments=(r[6]||[]).map(mapCmt);S.brand=r[7]||null;
   var c=S.checkin;
   S.away=c&&c.status==="away"?{on:true,back:c.back_on||"",note:c.away_note||""}:{on:false,back:"",note:""};
   S.saved=c&&c.payload?shape(c.payload):null;
   S.submittedAt=c&&c.submitted_at?c.submitted_at:null;
-  if(!(keepDraft&&wasDirty))S.today=clone(S.saved||blank());
-  if(S.view==="perf")pre.push(loadHist());
-  await Promise.all(pre);
+  if(!keep)S.today=clone(S.saved||blank());
 }
+function cacheSave(raw){try{if(!S.uid)return;var r2=raw.slice();r2[6]=(raw[6]||[]).slice(-400);localStorage.setItem("kl_c1",JSON.stringify({u:S.uid,t:Date.now(),role:S.role,raw:r2,notifs:(S.notifs||[]).slice(0,40),cl:S.cl||[]}))}catch(e){}}
+function cacheRead(uid){try{var c=JSON.parse(localStorage.getItem("kl_c1")||"null");if(c&&c.u===uid&&c.raw&&c.raw.length>=8&&Date.now()-c.t<6048e5)return c}catch(e){}return null}
 async function loadHist(){
   var r=await sb.rpc("perf_hist");
   if(r.error)throw r.error;S.hist=r.data||[];
@@ -361,12 +368,15 @@ function ckOpen(){nDropClose();var o=document.getElementById("ckdraw");if(o)o.re
 /* ---------- login / boot ---------- */
 function roleOf(email){email=(email||"").toLowerCase();return email===EMAIL.ceo?"ceo":(email===EMAIL.keeper?"keeper":null)}
 async function enter(session){
-  S.role=roleOf(session.user.email);
+  S.uid=session.user.id;var cc=cacheRead(S.uid);
+  S.role=roleOf(session.user.email)||(cc&&cc.role)||null;
   if(!S.role){try{var rr=await sb.rpc("app_role");S.role=rr.data||null}catch(e){S.role=null}}
   if(!S.role){await sb.auth.signOut();S.loginErr="This account has no access.";S.booting=false;render();return}
   S.view=S.role==="ceo"?"pulse":"today";S.filter="All";
+  if(cc){var ok=false;try{applyRaw(cc.raw,false);S.notifs=cc.notifs||[];S.cl=cc.cl||[];ok=true}catch(e){ok=false}
+    if(ok){S.booting=false;render();live();pushInit();if(window.KLT)KLT.init();try{await loadAll(true);render()}catch(e){}return}}
   try{await loadAll(false)}catch(e){S.error="Could not load data: "+(e.message||e)+". Did you run the SQL files in Supabase?"}
-  S.booting=false;render();live();pushInit();
+  S.booting=false;render();live();pushInit();if(window.KLT)KLT.init();
 }
 async function doLogin(){
   var um=S.loginMode==="user",pw=document.getElementById("pw").value,un=um?((document.getElementById("un")||{}).value||"").trim().toLowerCase():"";
@@ -383,7 +393,7 @@ async function boot(){
   if(!ready){S.booting=false;render();return}
   var r=await sb.auth.getSession();
   if(r.data&&r.data.session){await enter(r.data.session)}else{S.booting=false;render()}
-  setInterval(refresh,15000);
+  setInterval(refresh,45000);
   document.addEventListener("visibilitychange",function(){if(!document.hidden)refresh()});
 }
 async function refresh(){
@@ -399,7 +409,7 @@ function header(){
   var nm=ceo?CEO():KEEPER();
   return '<div class="top"><div class="logo"><img src="'+LOGO+'" alt="Keepline"></div>'
    +'<nav class="nav" aria-label="Sections">'+nav+'</nav>'
-   +'<div class="right"><button class="tbell tck" data-act="ck-open" aria-label="Checklist" title="Checklist">'+ic("list",18)+ckBadge()+'</button><button class="tbell'+(S.pushOn?'':' off')+'" data-act="n-open" aria-label="Notifications" title="Notifications">'+ic("bell",18)+nBadge()+'</button><div class="user" data-act="account" role="button" tabindex="0" title="Account and plan"><span class="av" style="background:'+(ceo?"#F26A1B":"#2F7BF5")+'">'+h(ini(nm))+'</span><div><b>'+h(nm)+planChip()+'</b>'+(nm===(ceo?"CEO":"Operator")?'':'<small>'+(ceo?"CEO":"Operator")+'</small>')+'</div></div>'
+   +'<div class="right">'+(window.KLT?KLT.btns(ceo):"")+'<button class="tbell tck" data-act="ck-open" aria-label="Checklist" title="Checklist">'+ic("list",18)+ckBadge()+'</button><button class="tbell'+(S.pushOn?'':' off')+'" data-act="n-open" aria-label="Notifications" title="Notifications">'+ic("bell",18)+nBadge()+'</button><div class="user" data-act="account" role="button" tabindex="0" title="Account and plan"><span class="av" style="background:'+(ceo?"#F26A1B":"#2F7BF5")+'">'+h(ini(nm))+'</span><div><b>'+h(nm)+planChip()+'</b>'+(nm===(ceo?"CEO":"Operator")?'':'<small>'+(ceo?"CEO":"Operator")+'</small>')+'</div></div>'
    +'<button class="circ signout" data-act="signout" aria-label="Sign out" title="Sign out">'+ic("out",17)+'</button></div></div>';
 }
 
@@ -996,7 +1006,7 @@ document.addEventListener("click",function(e){
   if(a==="signup"){if(window.KLX)window.KLX.signup();return}
   if(a==="upgrade"){if(window.KLX)window.KLX.upgrade();return}
   if(a==="account"){if(window.KLX)window.KLX.account();return}
-  if(a==="signout"){if(rt){sb.removeChannel(rt);rt=null}sb.auth.signOut().then(function(){S.role=null;S.items=[];S.flags=[];S.loginErr="";render()});return}
+  if(a==="signout"){if(window.KLT)KLT.reset();try{localStorage.removeItem("kl_c1")}catch(e){}if(rt){sb.removeChannel(rt);rt=null}sb.auth.signOut().then(function(){S.role=null;S.items=[];S.flags=[];S.loginErr="";render()});return}
   if(a==="nav"){S.view=el.getAttribute("data-v");render();if(S.view==="perf")guard(async function(){await loadHist();render()});return}
   if(a==="perf"){S.perf=el.getAttribute("data-p");render();return}
   if(a==="filter"){S.filter=el.getAttribute("data-f");render();return}
@@ -1039,5 +1049,6 @@ document.addEventListener("keydown",function(e){
   if(e.key==="Enter"&&e.target&&e.target.id==="pw")doLogin();
   if(e.key==="Enter"&&!e.shiftKey&&e.target&&e.target.id==="thin"){e.preventDefault();guard(sendCmt)}
 });
+window.KLAPI={get sb(){return sb},S:S,h:h,toast:toast,render:function(){render()}};
 boot();
 })();
