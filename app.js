@@ -405,6 +405,7 @@ async function refresh(){
 function header(){
   var ceo=S.role==="ceo";
   var tabs=ceo?[["pulse","Pulse","pulse"],["items","Important","star"],["perf","Performance","chart"]]:[["today","Check-in","check"],["items","Important","star"],["perf","Performance","chart"]];
+  if(window.KLV1)tabs=KLV1.tabs(tabs);
   var nav=tabs.map(function(t){return '<button data-act="nav" data-v="'+t[0]+'" class="'+(S.view===t[0]?"on":"")+'">'+ic(t[2],17)+t[1]+'</button>'}).join("");
   var nm=ceo?CEO():KEEPER();
   return '<div class="top"><div class="logo"><img src="'+LOGO+'" alt="Keepline"></div>'
@@ -572,7 +573,7 @@ function ceoPulse(){
    +STAGES.map(function(s){return '<div><div class="big">'+cnt[s]+'</div><span>'+s+'</span></div>'}).join("")+'</div>'
    +'</section>';
   return titlebar("Pulse",'<span class="pill plain live"><b class="ld"></b>Live'+info("Live view. You can raise flags and add items.")+'</span>')
-   +'<div class="grid">'+reqCard()+hero+out+coming+pipe+'</div>';
+   +'<div class="grid">'+reqCard()+hero+(window.KLV1&&KLV1.hideOut()?"":out)+(window.KLV1?KLV1.pulseCard():"")+coming+pipe+'</div>';
 }
 /* ---------- Important (both) ---------- */
 function itemsView(){
@@ -747,7 +748,7 @@ function render(){
   if(!S.role){el.innerHTML=loginView();var p=document.getElementById("pw");if(p){p.value=keepPw;if(!S.busy)p.focus()}return}
   if(S.error){el.innerHTML=header()+'<div class="card" style="margin-top:24px"><b>Something is not set up yet.</b><p class="muted">'+h(S.error)+'</p></div>';return}
   var body;
-  if(S.view==="perf")body=perfView();else if(S.role==="ceo")body=S.view==="pulse"?ceoPulse():itemsView();else body=S.view==="today"?keeperToday():itemsView();
+  if(window.KLV1)KLV1.fix();if(S.view==="leads"&&window.KLV1&&KLV1.on())body=KLV1.view();else if(S.view==="perf")body=perfView();else if(S.role==="ceo")body=S.view==="pulse"?ceoPulse():itemsView();else body=S.view==="today"?keeperToday():itemsView();
   el.innerHTML=header()+pushCard()+body;
 }
 /* ---------- modals ---------- */
@@ -1049,6 +1050,6 @@ document.addEventListener("keydown",function(e){
   if(e.key==="Enter"&&e.target&&e.target.id==="pw")doLogin();
   if(e.key==="Enter"&&!e.shiftKey&&e.target&&e.target.id==="thin"){e.preventDefault();guard(sendCmt)}
 });
-window.KLAPI={get sb(){return sb},S:S,h:h,toast:toast,render:function(){render()}};
+window.KLAPI={get sb(){return sb},S:S,h:h,toast:toast,ic:ic,titlebar:titlebar,render:function(){render()}};
 boot();
 })();
