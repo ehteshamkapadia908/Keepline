@@ -113,7 +113,7 @@ function listCard(){
 }
 function view(){
   ensure();
-  return A.titlebar("Leads",'<span class="pill plain">V1 testing</span>')+'<div class="grid">'+compareCard()+addCard()+listCard()+'</div>';
+  return A.titlebar("Leads",'<span class="pill plain">V1 testing</span>')+'<div class="grid">'+compareCard()+(window.KLFIND?KLFIND.card():"")+addCard()+listCard()+'</div>';
 }
 function pulseCard(){
   if(!on())return "";
