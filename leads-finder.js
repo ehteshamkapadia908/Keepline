@@ -4,10 +4,14 @@
 var A=window.KLAPI;if(!A||window.KLFIND)return;
 var h=A.h;
 /* settings: add a category here (and in the find-leads Edge Function) */
-var CATS=[{id:"ui_ux",label:"UI/UX Design"}];
+var CATS=[{id:"ui_ux",label:"UI/UX Design"},{id:"video_editing",label:"Video Editing"},{id:"graphic_design",label:"Graphic Design"}];
 var WINS=[{h:1,label:"Last 1 hour",short:"last hour"},{h:3,label:"Last 3 hours",short:"last 3 hours"},{h:24,label:"Last 24 hours",short:"last 24 hours"}];
 var MARKET=["Freelancer.com"];
-var LINKEDIN=["https://www.linkedin.com/jobs/search/?keywords=UI%20UX%20designer&geoId=92000000&f_TPR=r3600&f_WT=2&sortBy=DD","https://www.linkedin.com/search/results/content/?keywords=looking%20for%20freelance%20UI%20UX%20designer&datePosted=%22past-24h%22&sortBy=%22date_posted%22"];
+/* LinkedIn search words per category. One click opens all the searches for the chosen category. */
+var LI={ui_ux:{jobs:["UI UX designer","product designer"],posts:["hiring freelance UI UX designer","looking for UI UX designer"]},
+ video_editing:{jobs:["video editor","motion graphics designer"],posts:["hiring freelance video editor","looking for video editor"]},
+ graphic_design:{jobs:["graphic designer","brand designer"],posts:["hiring freelance graphic designer","looking for graphic designer"]}};
+var TPR={1:"r3600",3:"r10800",24:"r86400"};
 var STEPS=["Searching","Checking brands","Verifying emails","Done"];
 var F={cat:"ui_ux",hrs:1,tab:"fresh",rows:[],loaded:false,loading:false,at:0,uid:null,busy:false,step:-1,ran:false,info:"",warn:"",confirm:null,msg:{},timers:[]};
 function db(){return A.sb}
@@ -108,11 +112,19 @@ function copy(id,btn){
 }
 function fallback(t){var a=document.createElement("textarea");a.value=t;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();try{document.execCommand("copy")}catch(e){}a.remove()}
 function openUrl(u){var s=safeUrl(u);if(s)window.open(s,"_blank","noopener,noreferrer")}
-function linkedin(){
-  var w1=window.open(LINKEDIN[0],"_blank","noopener,noreferrer");
-  var w2=window.open(LINKEDIN[1],"_blank","noopener,noreferrer");
-  if(!w1||!w2)A.toast("Allow pop-ups for this site to open both LinkedIn searches.");
+function linkedinUrls(){
+  var c=LI[F.cat]||LI.ui_ux,u=[],e=encodeURIComponent;
+  c.jobs.forEach(function(k){u.push("https://www.linkedin.com/jobs/search/?keywords="+e(k)+"&f_TPR="+(TPR[F.hrs]||"r3600")+"&f_WT=2&sortBy=DD")});
+  u.push("https://www.linkedin.com/jobs/search/?keywords="+e(c.jobs[0])+"&f_TPR="+(TPR[F.hrs]||"r3600")+"&f_JT=C&sortBy=DD");
+  c.posts.forEach(function(k){u.push("https://www.linkedin.com/search/results/content/?keywords="+e(k)+"&datePosted=%22past-24h%22&sortBy=%22date_posted%22")});
+  return u;
 }
+function linkedin(){
+  var u=linkedinUrls(),ok=0;
+  u.forEach(function(x){if(window.open(x,"_blank","noopener,noreferrer"))ok++});
+  if(ok<u.length)A.toast("Opened "+ok+" of "+u.length+" tabs. Allow pop-ups for this site, then press the button again.");
+}
+
 
 /* ---------- views ---------- */
 function badge(l){
@@ -162,7 +174,7 @@ function card(){
   var tabs=[["fresh","Fresh"],["needs","Needs check"],["scrap","Scrap"]].map(function(t){return '<button class="v1pill'+(F.tab===t[0]?' on':'')+'" data-fl="tab" data-t="'+t[0]+'" aria-pressed="'+(F.tab===t[0])+'">'+t[1]+' '+c[t[0]]+'</button>'}).join("");
   return '<section class="card c12" id="fl-card"><div class="cardhead"><div class="lbl"><i>'+A.ic("funnel",18)+'</i>Find leads</div></div>'
    +'<div class="fl-ctl"><label>Category<select id="fl-cat">'+cat+'</select></label><div><div class="fl-l">Posted within</div><div class="v1pills">'+w+'</div></div></div>'
-   +'<div class="fl-run"><button class="btn accent" data-fl="run"'+(F.busy?' disabled':'')+'>'+A.ic("sync",16)+(F.busy?'Searching':'Find leads')+'</button><button class="btn" data-fl="li">'+A.ic("ext",16)+'Open LinkedIn search</button></div>'
+   +'<div class="fl-run"><button class="btn accent" data-fl="run"'+(F.busy?' disabled':'')+'>'+A.ic("sync",16)+(F.busy?'Searching':'Find leads')+'</button><button class="btn" data-fl="li">'+A.ic("ext",16)+'Open LinkedIn searches</button></div>'
    +st
    +(F.info?'<div class="fl-info" aria-live="polite">'+h(F.info)+'</div>':'')
    +(F.warn?'<div class="fl-warn">'+h(F.warn)+'</div>':'')
