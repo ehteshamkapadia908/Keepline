@@ -8,12 +8,13 @@ var CATS=[{id:"ui_ux",label:"UI/UX Design"},{id:"video_editing",label:"Video Edi
 var WINS=[{h:1,label:"Last 1 hour",short:"last hour"},{h:3,label:"Last 3 hours",short:"last 3 hours"},{h:24,label:"Last 24 hours",short:"last 24 hours"}];
 var MARKET=["Freelancer.com"];
 /* LinkedIn search words per category. One click opens all the searches for the chosen category. */
-var LI={ui_ux:{jobs:["UI UX designer","product designer"],posts:["hiring freelance UI UX designer","looking for UI UX designer"]},
- video_editing:{jobs:["video editor","motion graphics designer"],posts:["hiring freelance video editor","looking for video editor"]},
- graphic_design:{jobs:["graphic designer","brand designer"],posts:["hiring freelance graphic designer","looking for graphic designer"]}};
+var LI={ui_ux:{jobs:["UI UX designer","product designer"],posts:["hiring freelance UI UX designer","looking for UI UX designer","need a UI UX designer","freelance web designer needed","need app design figma"]},
+ video_editing:{jobs:["video editor","motion graphics designer"],posts:["hiring freelance video editor","looking for video editor","need a video editor","reels editor needed","need motion graphics designer"]},
+ graphic_design:{jobs:["graphic designer","brand designer"],posts:["hiring freelance graphic designer","looking for graphic designer","need a graphic designer","logo designer needed","need social media designer"]}};
 var TPR={1:"r3600",3:"r10800",24:"r86400"};
 var STEPS=["Searching","Checking brands","Verifying emails","Done"];
-var F={cat:"ui_ux",hrs:1,tab:"fresh",rows:[],loaded:false,loading:false,at:0,uid:null,busy:false,step:-1,ran:false,info:"",warn:"",confirm:null,msg:{},timers:[]};
+var F={cat:"ui_ux",hrs:1,tab:"fresh",rows:[],loaded:false,loading:false,at:0,uid:null,busy:false,step:-1,ran:false,info:"",warn:"",confirm:null,msg:{},timers:[],ext:false,shots:[],reading:false,li:"",liBad:false};
+var CAP="LinkedIn capture";
 function db(){return A.sb}
 function win(){return WINS.filter(function(w){return w.h===F.hrs})[0]||WINS[0]}
 function safeUrl(u){return /^https?:\/\//i.test(String(u||""))?String(u):""}
@@ -30,16 +31,18 @@ async function load(){
   try{await db().rpc("lead_scrap_old",{p_hours:F.hrs})}catch(e){}
   var r=await db().from("scraped_leads").select("*").order("posted_at",{ascending:false,nullsFirst:false}).limit(500);
   F.loading=false;
-  if(r.error){F.info="Could not load found leads: "+r.error.message;F.loaded=true;A.render();return}
+  if(r.error){F.info="Could not load found leads: "+r.error.message;F.loaded=true;F.at=Date.now();A.render();return}
   F.rows=r.data||[];F.loaded=true;F.at=Date.now();A.render();
 }
 function ensure(){
   if(F.uid!==A.S.uid){F.uid=A.S.uid;F.rows=[];F.loaded=false;F.ran=false;F.info="";F.warn="";F.step=-1}
+  if(F.uid&&!F.ext)tell({type:"ready"});
   if(!F.loaded&&!F.loading)load();
   else if(F.loaded&&!F.loading&&!F.busy&&Date.now()-F.at>30000)load();
 }
 function bucket(l){
   if(l.status==="scrap")return "scrap";
+  if(l.source===CAP)return "li";
   if(l.email_status==="verified"&&l.email)return "fresh";
   return "needs";
 }
@@ -50,7 +53,7 @@ function reason(l){
   if(l.email_status==="not_found")return "No published email found";
   return "Email not checked yet";
 }
-function counts(){var c={fresh:0,needs:0,scrap:0};F.rows.forEach(function(l){c[bucket(l)]++});return c}
+function counts(){var c={fresh:0,needs:0,li:0,scrap:0};F.rows.forEach(function(l){c[bucket(l)]++});return c}
 
 /* ---------- run ---------- */
 function clearTimers(){F.timers.forEach(clearTimeout);F.timers=[]}
@@ -85,6 +88,34 @@ async function run(){
   F.loaded=false;await load();
   var c=counts();F.tab=c.fresh?"fresh":(c.needs?"needs":"fresh");A.render();
 }
+
+/* ---------- LinkedIn screens sent by the Keepline Capture button ---------- */
+function tell(d){d.to="keepline-capture";window.postMessage(d,location.origin)}
+async function readShots(){
+  if(F.reading)return;F.reading=true;
+  while(F.shots.length){
+    var s=F.shots[0],d=null;F.li="Reading a LinkedIn screen";F.liBad=false;A.render();
+    try{
+      var r=await db().functions.invoke("read-shot",{body:{image:s.image,page:s.page}});d=r.data;
+      if(!d&&r.error&&r.error.context&&r.error.context.json)d=await r.error.context.json();
+    }catch(e){}
+    F.shots.shift();
+    var ok=!!(d&&d.ok);
+    F.liBad=!ok;
+    F.li=!ok?((d&&d.error)||"That screen could not be read. Capture it again."):d.added?"Added "+d.added+" LinkedIn lead"+(d.added===1?"":"s")+".":d.found?"Those leads were already here.":"No hiring post for your categories on that screen.";
+    tell({type:"done",ok:ok,added:ok?d.added:0});
+    if(ok&&d.added){F.tab="li";await load()}else A.render();
+  }
+  F.reading=false;
+}
+window.addEventListener("message",function(e){
+  var d=e.data;if(e.source!==window||e.origin!==location.origin||!d||d.from!=="keepline-capture")return;
+  if(d.type==="here"&&!F.ext){F.ext=true;if(F.uid){tell({type:"ready"});A.render()}else F.ext=false}
+  if(d.type==="shot"){
+    if(!A.S.uid){tell({type:"done",ok:false});return}
+    F.shots.push({image:d.image,page:d.page});readShots();
+  }
+});
 
 /* ---------- actions ---------- */
 async function setStatus(id,st,note){
@@ -121,7 +152,7 @@ function linkedinUrls(){
 }
 function linkedin(){
   var u=linkedinUrls(),ok=0;
-  u.forEach(function(x){if(window.open(x,"_blank","noopener,noreferrer"))ok++});
+  u.forEach(function(x){var w=window.open(x,"_blank");if(w){try{w.opener=null}catch(e){}ok++}});
   if(ok<u.length)A.toast("Opened "+ok+" of "+u.length+" tabs. Allow pop-ups for this site, then press the button again.");
 }
 
@@ -135,7 +166,7 @@ function leadCard(l,b){
   var url=safeUrl(l.source_url),market=MARKET.indexOf(l.source)>=0;
   var o='<div class="fl-lead"><div class="fl-top"><div class="fl-t"><b>'+h(l.company||"Brand not named")+'</b><span>'+h(l.role_title||"")+'</span></div>'
    +'<div class="fl-when" title="'+h(when(l.posted_at))+'">'+h(ago(l.posted_at))+'<small>'+h(l.source||"")+'</small></div></div>'
-   +'<div class="fl-meta">'+[l.country,l.budget,l.job_type].filter(Boolean).map(h).join(" · ")+(l.note?'<br>'+h(l.note):'')+'</div>'
+   +'<div class="fl-meta">'+[l.country,l.budget,l.job_type].filter(Boolean).map(h).join(" · ")+(l.note?'<br>'+h(l.note):'')+'</div>'+(b==="li"&&l.summary?'<div class="fl-sum">'+h(l.summary)+'</div>':'')
    +'<div class="fl-mail">'+(l.email&&l.email_status!=="invalid"?'<span class="fl-em">'+h(l.email)+'</span> ':'')+badge(l)+(b==="needs"&&reason(l)?' <span class="fl-why">'+h(reason(l))+'</span>':'')+'</div>';
   if(market)o+='<div class="fl-note">Contact through the platform</div>';
   if(l.status==="saved")o+='<div class="fl-note ok">Saved to Leads</div>';
@@ -145,7 +176,7 @@ function leadCard(l,b){
     o+='<button class="flb" data-fl="restore" data-id="'+l.id+'">Restore</button>';
     o+=F.confirm===l.id?'<span class="fl-why">Delete for good?</span><button class="flb danger" data-fl="delyes" data-id="'+l.id+'">Yes, delete</button><button class="flb" data-fl="delno">Cancel</button>':'<button class="flb" data-fl="del" data-id="'+l.id+'">Delete</button>';
   }else{
-    if(url)o+='<button class="flb main" data-fl="open" data-id="'+l.id+'">Open post</button>';
+    if(url)o+='<button class="flb main" data-fl="open" data-id="'+l.id+'">'+(url.indexOf("#kl-")>0?"Find on LinkedIn":"Open post")+'</button>';
     if(l.email&&l.email_status!=="invalid")o+='<button class="flb" data-fl="copy" data-id="'+l.id+'">Copy email</button>';
     o+='<button class="flb" data-fl="save" data-id="'+l.id+'"'+(l.leads_v1_id?' disabled':'')+'>'+(l.leads_v1_id?'Saved':'Save to Leads')+'</button>';
     o+='<button class="flb" data-fl="contacted" data-id="'+l.id+'"'+(l.status==="contacted"?' disabled':'')+'>Mark contacted</button>';
@@ -163,6 +194,7 @@ function body(){
     if(F.ran&&!F.busy)return '<div class="empty sm">No matching leads in the '+h(win().short)+'.'+(F.hrs<24?'<br><button class="flb" style="margin-top:10px" data-fl="win" data-h="'+(F.hrs===1?3:24)+'">Try '+(F.hrs===1?"last 3 hours":"last 24 hours")+'</button>':'')+'</div>';
     return '<div class="empty sm">No fresh leads yet. Only leads with a verified email show here. Press Find leads.</div>';
   }
+  if(F.tab==="li")return '<div class="empty sm">No LinkedIn leads yet.<br>'+(F.ext?'Open a LinkedIn search, then press the Keepline Capture button in Chrome on any screen with good posts.':'Add the Keepline Capture button to Chrome first, then reload this page.')+'</div>';
   return '<div class="empty sm">Nothing here.</div>';
 }
 function card(){
@@ -171,13 +203,14 @@ function card(){
   var w=WINS.map(function(x){return '<button class="v1pill'+(x.h===F.hrs?' on':'')+'" data-fl="win" data-h="'+x.h+'" aria-pressed="'+(x.h===F.hrs)+'">'+x.label+'</button>'}).join("");
   var cat=CATS.map(function(x){return '<option value="'+h(x.id)+'"'+(x.id===F.cat?' selected':'')+'>'+h(x.label)+'</option>'}).join("");
   var st=F.step<0?"":'<div class="fl-steps" aria-live="polite">'+STEPS.map(function(s,i){return '<span class="fl-st'+(i<F.step||(F.step===3&&i===3)?' done':(i===F.step?' on':''))+'">'+s+'</span>'}).join("")+'</div>';
-  var tabs=[["fresh","Fresh"],["needs","Needs check"],["scrap","Scrap"]].map(function(t){return '<button class="v1pill'+(F.tab===t[0]?' on':'')+'" data-fl="tab" data-t="'+t[0]+'" aria-pressed="'+(F.tab===t[0])+'">'+t[1]+' '+c[t[0]]+'</button>'}).join("");
+  var tabs=[["fresh","Fresh"],["needs","Needs check"],["li","LinkedIn"],["scrap","Scrap"]].map(function(t){return '<button class="v1pill'+(F.tab===t[0]?' on':'')+'" data-fl="tab" data-t="'+t[0]+'" aria-pressed="'+(F.tab===t[0])+'">'+t[1]+' '+c[t[0]]+'</button>'}).join("");
   return '<section class="card c12" id="fl-card"><div class="cardhead"><div class="lbl"><i>'+A.ic("funnel",18)+'</i>Find leads</div></div>'
    +'<div class="fl-ctl"><label>Category<select id="fl-cat">'+cat+'</select></label><div><div class="fl-l">Posted within</div><div class="v1pills">'+w+'</div></div></div>'
    +'<div class="fl-run"><button class="btn accent" data-fl="run"'+(F.busy?' disabled':'')+'>'+A.ic("sync",16)+(F.busy?'Searching':'Find leads')+'</button><button class="btn" data-fl="li">'+A.ic("ext",16)+'Open LinkedIn searches</button></div>'
    +st
    +(F.info?'<div class="fl-info" aria-live="polite">'+h(F.info)+'</div>':'')
    +(F.warn?'<div class="fl-warn">'+h(F.warn)+'</div>':'')
+   +(F.li?'<div class="'+(F.liBad?'fl-warn':'fl-info')+'" aria-live="polite">'+h(F.li)+(F.shots.length>1?' ('+(F.shots.length-1)+' more waiting)':'')+'</div>':'')
    +'<div class="fl-tabs">'+tabs+'</div>'+body()
    +'<p class="v1hint" style="margin-top:12px">Found leads do not change the CEO vs Operator count until you press Save to Leads. Remote OK posts link back to remoteok.com.</p></section>';
 }
@@ -214,6 +247,7 @@ var css=''
 +'.fl-when{flex:none;text-align:right;font-size:12px;font-weight:600;color:#4a4a47}.fl-when small{display:block;font-weight:400;color:#8a8a85;margin-top:2px}'
 +'.fl-meta{font-size:12px;color:#8a8a85;margin-top:6px;line-height:1.5}.fl-mail{margin-top:8px;font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;word-break:break-all}.fl-why{font-size:12px;color:#8a8a85}'
 +'.flb-badge{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:#F1F0ED;color:#6b6b66}.flb-badge.ok{background:#E6F4EA;color:#1E6B3A}.flb-badge.warn{background:#FDF0E6;color:#8a3a0a}'
++'.fl-sum{font-size:13px;color:#4a4a47;margin-top:6px;line-height:1.5}'
 +'.fl-note{font-size:12px;color:#6b6b66;margin-top:6px}.fl-note.ok{color:#1E6B3A}'
 +'.fl-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center}'
 +'.flb{border:1px solid #E4E3DF;background:#fff;color:#141414;border-radius:999px;padding:7px 13px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}.flb:hover{background:#F8F7F4}.flb.main{background:#141414;color:#fff;border-color:#141414}.flb.danger{color:#C0392B;border-color:#F0C7C2}.flb[disabled]{opacity:.55;cursor:default}'
