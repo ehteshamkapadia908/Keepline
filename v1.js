@@ -108,12 +108,12 @@ function leadRow(r){
 function listCard(){
   var rows=V.leads.filter(function(r){return V.filter==="all"||r.role===V.filter});
   var f=[["all","All"],["ceo",nm("ceo")],["keeper",nm("keeper")]].map(function(p){return '<button class="v1pill'+(V.filter===p[0]?" on":"")+'" data-v1="filter" data-p="'+p[0]+'">'+h(p[1])+'</button>'}).join("");
-  var body=!V.loaded?'<div class="empty sm">Loading</div>':(rows.length?rows.slice(0,60).map(leadRow).join("")+(rows.length>60?'<div class="v1hint">Showing the latest 60 of '+rows.length+'.</div>':""):'<div class="empty sm">No leads yet. Add the first one.</div>');
-  return '<section class="card c7"><div class="cardhead"><div class="lbl"><i>'+A.ic("list",18)+'</i>All leads</div><div class="v1pills">'+f+'</div></div>'+body+'</section>';
+  var body=!V.loaded?'<div class="empty sm">Loading</div>':(rows.length?rows.slice(0,6).map(leadRow).join("")+(rows.length>6?'<div class="v1hint">Showing the latest 6 of '+rows.length+'.</div>':""):'<div class="empty sm">No saved leads yet. Press Save to Leads on a found lead.</div>');
+  return '<section class="card c12"><div class="cardhead"><div class="lbl"><i>'+A.ic("list",18)+'</i>Saved leads</div><div class="v1pills">'+f+'</div></div>'+body+'</section>';
 }
 function view(){
   ensure();
-  return A.titlebar("Leads",'<span class="pill plain">V1 testing</span>')+'<div class="grid">'+compareCard()+(window.KLFIND?KLFIND.card():"")+addCard()+listCard()+'</div>';
+  return A.titlebar("Leads",'<span class="pill plain">V1 testing</span>')+'<div class="grid">'+(window.KLFIND?KLFIND.card():"")+compareCard()+listCard()+'</div>';
 }
 function pulseCard(){
   if(!on())return "";
