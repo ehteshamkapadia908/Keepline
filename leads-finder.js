@@ -5,7 +5,7 @@ var A=window.KLAPI;if(!A||window.KLFIND)return;
 var h=A.h;
 /* settings: add a category here (and in the find-leads Edge Function) */
 var CATS=[{id:"all",label:"All categories"},{id:"ui_ux",label:"UI/UX Design"},{id:"video_editing",label:"Video Editing"},{id:"graphic_design",label:"Graphic Design"}];
-var WINS=[{h:1,label:"Last 1 hour",short:"last hour"},{h:3,label:"Last 3 hours",short:"last 3 hours"},{h:24,label:"Last 24 hours",short:"last 24 hours"},{h:168,label:"Last 7 days",short:"last 7 days"},{h:720,label:"Last 30 days",short:"last 30 days"}];
+var WINS=[{h:1,label:"Last 1 hour",short:"last hour"},{h:3,label:"Last 3 hours",short:"last 3 hours"}];
 var MARKET=["Freelancer.com"];
 /* LinkedIn search words per category. One click opens all the searches for the chosen category. */
 var LI={ui_ux:{jobs:["UI UX designer","product designer"],posts:["hiring freelance UI UX designer","looking for UI UX designer","need a UI UX designer","freelance web designer needed","need app design figma"]},
@@ -13,7 +13,7 @@ var LI={ui_ux:{jobs:["UI UX designer","product designer"],posts:["hiring freelan
  graphic_design:{jobs:["graphic designer","brand designer"],posts:["hiring freelance graphic designer","looking for graphic designer","need a graphic designer","logo designer needed","need social media designer"]}};
 var TPR={1:"r3600",3:"r10800",24:"r86400",168:"r604800",720:"r2592000"};
 var STEPS=["Searching","Checking brands","Verifying emails","Done"];
-var F={cat:"all",hrs:168,where:"any",more:false,picked:false,tab:"fresh",rows:[],loaded:false,loading:false,at:0,uid:null,busy:false,step:-1,ran:false,info:"",warn:"",confirm:null,msg:{},timers:[],ext:false,shots:[],reading:false,li:"",liBad:false};
+var F={cat:"all",hrs:3,where:"any",more:false,picked:false,tab:"fresh",rows:[],loaded:false,loading:false,at:0,uid:null,busy:false,step:-1,ran:false,info:"",warn:"",confirm:null,msg:{},timers:[],ext:false,shots:[],reading:false,li:"",liBad:false};
 var CAP="LinkedIn capture";
 function db(){return A.sb}
 function win(){return WINS.filter(function(w){return w.h===F.hrs})[0]||WINS[0]}
@@ -182,6 +182,7 @@ function leadCard(l,b){
   if(l.status==="contacted")o+='<div class="fl-note ok">Marked contacted</div>';
   o+='<div class="fl-btns">';
   if(b==="scrap"){
+    if(url)o+='<button class="flb main" data-fl="open" data-id="'+l.id+'">Open post</button>';
     o+='<button class="flb" data-fl="restore" data-id="'+l.id+'">Restore</button>';
     o+=F.confirm===l.id?'<span class="fl-why">Delete for good?</span><button class="flb danger" data-fl="delyes" data-id="'+l.id+'">Yes, delete</button><button class="flb" data-fl="delno">Cancel</button>':'<button class="flb" data-fl="del" data-id="'+l.id+'">Delete</button>';
   }else{
@@ -201,7 +202,7 @@ function body(){
   var max=F.more?items.length:15;
   if(items.length)return items.slice(0,max).map(function(l){return leadCard(l,F.tab)}).join("")+(items.length>max?'<div style="text-align:center;padding-top:12px"><button class="flb" data-fl="more">Show '+(items.length-max)+' more</button></div>':"");
   if(F.tab==="fresh"){
-    if(F.ran&&!F.busy)return '<div class="empty sm">No matching leads in the '+h(win().short)+'.'+(F.hrs<720?'<br><button class="flb" style="margin-top:10px" data-fl="win" data-h="'+(F.hrs<168?168:720)+'">Try last '+(F.hrs<168?"7":"30")+' days</button>':'')+'</div>';
+    if(F.ran&&!F.busy)return '<div class="empty sm">No matching leads in the '+h(win().short)+'.'+(F.hrs<3?'<br><button class="flb" style="margin-top:10px" data-fl="win" data-h="3">Try last 3 hours</button>':'')+'</div>';
     return '<div class="empty sm">No fresh leads yet. Only leads with a verified email show here. The others are in Needs check.</div>';
   }
   if(F.tab==="li")return '<div class="empty sm">No LinkedIn leads yet.<br>'+(F.ext?'Open a LinkedIn search, then press the Keepline Capture button in Chrome on any screen with good posts.':'Add the Keepline Capture button to Chrome first, then reload this page.')+'</div>';
@@ -222,7 +223,7 @@ function card(){
    +(F.warn?'<div class="fl-warn">'+h(F.warn)+'</div>':'')
    +(F.li?'<div class="'+(F.liBad?'fl-warn':'fl-info')+'" aria-live="polite">'+h(F.li)+(F.shots.length>1?' ('+(F.shots.length-1)+' more waiting)':'')+'</div>':'')
    +'<div class="fl-tabs">'+tabs+'</div>'+body()
-   +'<p class="v1hint" style="margin-top:12px">Found leads do not change the CEO vs Operator count until you press Save to Leads. Job boards update about once a day, so 1 and 3 hours are often empty. Sources: Himalayas, Remote OK, We Work Remotely, Jobicy, Dribbble and Hacker News. Each post opens on its own site.</p></section>';
+   +'<p class="v1hint" style="margin-top:12px">Found leads do not change the CEO vs Operator count until you press Save to Leads. A new lead stays here for 3 hours, then moves to Scrap. Job boards post only a few times a day; LinkedIn has the freshest posts. Sources: Himalayas, Remote OK, We Work Remotely, Jobicy, Dribbble and Hacker News. Each post opens on its own site.</p></section>';
 }
 
 /* ---------- events ---------- */
