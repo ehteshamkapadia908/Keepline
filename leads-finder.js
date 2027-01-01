@@ -4,16 +4,16 @@
 var A=window.KLAPI;if(!A||window.KLFIND)return;
 var h=A.h;
 /* settings: add a category here (and in the find-leads Edge Function) */
-var CATS=[{id:"ui_ux",label:"UI/UX Design"},{id:"video_editing",label:"Video Editing"},{id:"graphic_design",label:"Graphic Design"}];
-var WINS=[{h:1,label:"Last 1 hour",short:"last hour"},{h:3,label:"Last 3 hours",short:"last 3 hours"},{h:24,label:"Last 24 hours",short:"last 24 hours"}];
+var CATS=[{id:"all",label:"All categories"},{id:"ui_ux",label:"UI/UX Design"},{id:"video_editing",label:"Video Editing"},{id:"graphic_design",label:"Graphic Design"}];
+var WINS=[{h:1,label:"Last 1 hour",short:"last hour"},{h:3,label:"Last 3 hours",short:"last 3 hours"},{h:24,label:"Last 24 hours",short:"last 24 hours"},{h:168,label:"Last 7 days",short:"last 7 days"},{h:720,label:"Last 30 days",short:"last 30 days"}];
 var MARKET=["Freelancer.com"];
 /* LinkedIn search words per category. One click opens all the searches for the chosen category. */
 var LI={ui_ux:{jobs:["UI UX designer","product designer"],posts:["hiring freelance UI UX designer","looking for UI UX designer","need a UI UX designer","freelance web designer needed","need app design figma"]},
  video_editing:{jobs:["video editor","motion graphics designer"],posts:["hiring freelance video editor","looking for video editor","need a video editor","reels editor needed","need motion graphics designer"]},
  graphic_design:{jobs:["graphic designer","brand designer"],posts:["hiring freelance graphic designer","looking for graphic designer","need a graphic designer","logo designer needed","need social media designer"]}};
-var TPR={1:"r3600",3:"r10800",24:"r86400"};
+var TPR={1:"r3600",3:"r10800",24:"r86400",168:"r604800",720:"r2592000"};
 var STEPS=["Searching","Checking brands","Verifying emails","Done"];
-var F={cat:"ui_ux",hrs:1,tab:"fresh",rows:[],loaded:false,loading:false,at:0,uid:null,busy:false,step:-1,ran:false,info:"",warn:"",confirm:null,msg:{},timers:[],ext:false,shots:[],reading:false,li:"",liBad:false};
+var F={cat:"all",hrs:168,where:"any",more:false,picked:false,tab:"fresh",rows:[],loaded:false,loading:false,at:0,uid:null,busy:false,step:-1,ran:false,info:"",warn:"",confirm:null,msg:{},timers:[],ext:false,shots:[],reading:false,li:"",liBad:false};
 var CAP="LinkedIn capture";
 function db(){return A.sb}
 function win(){return WINS.filter(function(w){return w.h===F.hrs})[0]||WINS[0]}
@@ -32,7 +32,9 @@ async function load(){
   var r=await db().from("scraped_leads").select("*").order("posted_at",{ascending:false,nullsFirst:false}).limit(500);
   F.loading=false;
   if(r.error){F.info="Could not load found leads: "+r.error.message;F.loaded=true;F.at=Date.now();A.render();return}
-  F.rows=r.data||[];F.loaded=true;F.at=Date.now();A.render();
+  F.rows=r.data||[];F.loaded=true;F.at=Date.now();
+  if(!F.picked){var c=counts();if(F.tab==="fresh"&&!c.fresh&&c.needs)F.tab="needs"}
+  A.render();
 }
 function ensure(){
   if(F.uid!==A.S.uid){F.uid=A.S.uid;F.rows=[];F.loaded=false;F.ran=false;F.info="";F.warn="";F.step=-1}
@@ -53,7 +55,13 @@ function reason(l){
   if(l.email_status==="not_found")return "No published email found";
   return "Email not checked yet";
 }
-function counts(){var c={fresh:0,needs:0,li:0,scrap:0};F.rows.forEach(function(l){c[bucket(l)]++});return c}
+/* the chosen category, place and time window filter the list; saved and contacted leads ignore the window */
+function shown(l){
+  if(F.cat!=="all"&&l.category!==F.cat)return false;
+  if(F.where==="abroad"&&/^\s*india\s*(,\s*remote)?\s*$/i.test(l.country||""))return false;
+  return l.status!=="new"||l.source===CAP||Date.parse(l.posted_at||l.found_at)>Date.now()-F.hrs*36e5;
+}
+function counts(){var c={fresh:0,needs:0,li:0,scrap:0};F.rows.forEach(function(l){if(shown(l))c[bucket(l)]++});return c}
 
 /* ---------- run ---------- */
 function clearTimers(){F.timers.forEach(clearTimeout);F.timers=[]}
@@ -104,7 +112,7 @@ async function readShots(){
     F.liBad=!ok;
     F.li=!ok?((d&&d.error)||"That screen could not be read. Capture it again."):d.added?"Added "+d.added+" LinkedIn lead"+(d.added===1?"":"s")+".":d.found?"Those leads were already here.":"No hiring post for your categories on that screen.";
     tell({type:"done",ok:ok,added:ok?d.added:0});
-    if(ok&&d.added){F.tab="li";await load()}else A.render();
+    if(ok&&d.added){F.tab="li";F.cat="all";F.where="any";await load()}else A.render();
   }
   F.reading=false;
 }
@@ -144,7 +152,8 @@ function copy(id,btn){
 function fallback(t){var a=document.createElement("textarea");a.value=t;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();try{document.execCommand("copy")}catch(e){}a.remove()}
 function openUrl(u){var s=safeUrl(u);if(s)window.open(s,"_blank","noopener,noreferrer")}
 function linkedinUrls(){
-  var c=LI[F.cat]||LI.ui_ux,u=[],e=encodeURIComponent;
+  var all=[LI.ui_ux,LI.video_editing,LI.graphic_design],u=[]
+   ,c=LI[F.cat]||{jobs:all.map(function(x){return x.jobs[0]}).slice(0,2),posts:all.map(function(x){return x.posts[0]}).concat([LI.ui_ux.posts[1],LI.video_editing.posts[1]])},e=encodeURIComponent;
   c.jobs.forEach(function(k){u.push("https://www.linkedin.com/jobs/search/?keywords="+e(k)+"&f_TPR="+(TPR[F.hrs]||"r3600")+"&f_WT=2&sortBy=DD")});
   u.push("https://www.linkedin.com/jobs/search/?keywords="+e(c.jobs[0])+"&f_TPR="+(TPR[F.hrs]||"r3600")+"&f_JT=C&sortBy=DD");
   c.posts.forEach(function(k){u.push("https://www.linkedin.com/search/results/content/?keywords="+e(k)+"&datePosted=%22past-24h%22&sortBy=%22date_posted%22")});
@@ -188,11 +197,12 @@ function leadCard(l,b){
 }
 function body(){
   if(!F.loaded)return '<div class="empty sm">Loading</div>';
-  var items=F.rows.filter(function(l){return bucket(l)===F.tab});
-  if(items.length)return items.map(function(l){return leadCard(l,F.tab)}).join("");
+  var items=F.rows.filter(function(l){return bucket(l)===F.tab&&shown(l)});
+  var max=F.more?items.length:15;
+  if(items.length)return items.slice(0,max).map(function(l){return leadCard(l,F.tab)}).join("")+(items.length>max?'<div style="text-align:center;padding-top:12px"><button class="flb" data-fl="more">Show '+(items.length-max)+' more</button></div>':"");
   if(F.tab==="fresh"){
-    if(F.ran&&!F.busy)return '<div class="empty sm">No matching leads in the '+h(win().short)+'.'+(F.hrs<24?'<br><button class="flb" style="margin-top:10px" data-fl="win" data-h="'+(F.hrs===1?3:24)+'">Try '+(F.hrs===1?"last 3 hours":"last 24 hours")+'</button>':'')+'</div>';
-    return '<div class="empty sm">No fresh leads yet. Only leads with a verified email show here. Press Find leads.</div>';
+    if(F.ran&&!F.busy)return '<div class="empty sm">No matching leads in the '+h(win().short)+'.'+(F.hrs<720?'<br><button class="flb" style="margin-top:10px" data-fl="win" data-h="'+(F.hrs<168?168:720)+'">Try last '+(F.hrs<168?"7":"30")+' days</button>':'')+'</div>';
+    return '<div class="empty sm">No fresh leads yet. Only leads with a verified email show here. The others are in Needs check.</div>';
   }
   if(F.tab==="li")return '<div class="empty sm">No LinkedIn leads yet.<br>'+(F.ext?'Open a LinkedIn search, then press the Keepline Capture button in Chrome on any screen with good posts.':'Add the Keepline Capture button to Chrome first, then reload this page.')+'</div>';
   return '<div class="empty sm">Nothing here.</div>';
@@ -205,14 +215,14 @@ function card(){
   var st=F.step<0?"":'<div class="fl-steps" aria-live="polite">'+STEPS.map(function(s,i){return '<span class="fl-st'+(i<F.step||(F.step===3&&i===3)?' done':(i===F.step?' on':''))+'">'+s+'</span>'}).join("")+'</div>';
   var tabs=[["fresh","Fresh"],["needs","Needs check"],["li","LinkedIn"],["scrap","Scrap"]].map(function(t){return '<button class="v1pill'+(F.tab===t[0]?' on':'')+'" data-fl="tab" data-t="'+t[0]+'" aria-pressed="'+(F.tab===t[0])+'">'+t[1]+' '+c[t[0]]+'</button>'}).join("");
   return '<section class="card c12" id="fl-card"><div class="cardhead"><div class="lbl"><i>'+A.ic("funnel",18)+'</i>Find leads</div></div>'
-   +'<div class="fl-ctl"><label>Category<select id="fl-cat">'+cat+'</select></label><div><div class="fl-l">Posted within</div><div class="v1pills">'+w+'</div></div></div>'
+   +'<div class="fl-ctl"><label>Category<select id="fl-cat">'+cat+'</select></label><label>Where<select id="fl-where"><option value="any"'+(F.where==="any"?' selected':'')+'>Anywhere</option><option value="abroad"'+(F.where==="abroad"?' selected':'')+'>Outside India</option></select></label><div><div class="fl-l">Posted within</div><div class="v1pills">'+w+'</div></div></div>'
    +'<div class="fl-run"><button class="btn accent" data-fl="run"'+(F.busy?' disabled':'')+'>'+A.ic("sync",16)+(F.busy?'Searching':'Find leads')+'</button><button class="btn" data-fl="li">'+A.ic("ext",16)+'Open LinkedIn searches</button></div>'
    +st
    +(F.info?'<div class="fl-info" aria-live="polite">'+h(F.info)+'</div>':'')
    +(F.warn?'<div class="fl-warn">'+h(F.warn)+'</div>':'')
    +(F.li?'<div class="'+(F.liBad?'fl-warn':'fl-info')+'" aria-live="polite">'+h(F.li)+(F.shots.length>1?' ('+(F.shots.length-1)+' more waiting)':'')+'</div>':'')
    +'<div class="fl-tabs">'+tabs+'</div>'+body()
-   +'<p class="v1hint" style="margin-top:12px">Found leads do not change the CEO vs Operator count until you press Save to Leads. Remote OK posts link back to remoteok.com.</p></section>';
+   +'<p class="v1hint" style="margin-top:12px">Found leads do not change the CEO vs Operator count until you press Save to Leads. Job boards update about once a day, so 1 and 3 hours are often empty. Sources: Himalayas, Remote OK, We Work Remotely, Jobicy, Dribbble and Hacker News. Each post opens on its own site.</p></section>';
 }
 
 /* ---------- events ---------- */
@@ -221,8 +231,9 @@ document.addEventListener("click",function(e){
   var a=b.getAttribute("data-fl"),id=+b.getAttribute("data-id");
   if(a==="run")return run();
   if(a==="li")return linkedin();
-  if(a==="win"){F.hrs=+b.getAttribute("data-h");F.loaded=false;F.ran=false;A.render();return}
-  if(a==="tab"){F.tab=b.getAttribute("data-t");A.render();return}
+  if(a==="win"){F.hrs=+b.getAttribute("data-h");F.ran=false;F.more=false;A.render();return}
+  if(a==="more"){F.more=true;A.render();return}
+  if(a==="tab"){F.tab=b.getAttribute("data-t");F.picked=true;F.more=false;A.render();return}
   if(a==="open"){var l=F.rows.filter(function(x){return x.id===id})[0];if(l)openUrl(l.source_url);return}
   if(a==="copy")return copy(id,b);
   if(a==="save")return save(id);
@@ -233,7 +244,8 @@ document.addEventListener("click",function(e){
   if(a==="delno"){F.confirm=null;A.render();return}
   if(a==="delyes")return del(id);
 });
-document.addEventListener("change",function(e){if(e.target&&e.target.id==="fl-cat"){F.cat=e.target.value}});
+document.addEventListener("change",function(e){if(e.target&&e.target.id==="fl-cat"){F.cat=e.target.value;F.more=false;A.render()}
+  if(e.target&&e.target.id==="fl-where"){F.where=e.target.value;F.more=false;A.render()}});
 
 var css=''
 +'.fl-ctl{display:flex;gap:20px;flex-wrap:wrap;align-items:flex-end;margin:4px 0 14px}.fl-ctl label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:#6b6b66}.fl-l{font-size:12px;font-weight:600;color:#6b6b66;margin-bottom:5px}'
